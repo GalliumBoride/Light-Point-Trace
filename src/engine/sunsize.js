@@ -329,10 +329,17 @@ export function bands1(P, om, fx, pick, dir, validFn, r, N = 4000, stride = 4) {
     }
     seg = [];
   };
+  let first = null;
   for (let i = 0; i <= N; i++) {
     const [u, v] = pick(2 * Math.PI * i / N);
-    if (validFn(u, v)) seg.push([u, v]); else flush();
+    if (validFn(u, v)) { seg.push([u, v]); if (!first) first = [u, v]; } else flush();
   }
   flush();
+  if (!runs.length && first) {                                        // 弧压成了一点 (每个姿态都落在同一处): 带 = 日盘边缘的像围成的小圆盘
+    const c = newC3(P), at = S => atSun(S, () => { chain3(first[0], first[1], om, fx, P, c); return unit([c.Dx, c.Dy, c.Dz]); });
+    const D0 = at(LP.A3), lo = [], hi = [];
+    for (let k = 0; k <= 64; k++) { lo.push(...D0); hi.push(...at(limbSun(r, 2 * Math.PI * k / 64))); }
+    runs.push({ lo: Float32Array.from(lo), hi: Float32Array.from(hi) });
+  }
   return runs;
 }

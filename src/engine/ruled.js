@@ -24,6 +24,10 @@ export function ruledFrame(P, m, fixedAng, sc, sw, out) {
     return [c1 * e[0] + c2 * e[3] + c3 * e[6], c1 * e[1] + c2 * e[4] + c3 * e[7], c1 * e[2] + c2 * e[5] + c3 * e[8]];
   };
   let u = nrm(0);
+  if (n === 1) {                                                        // 外反射: 母线 = 过太阳点、沿面法向的直线, 另一交点就是 D
+    out[0] = A3[0]; out[1] = A3[1]; out[2] = A3[2]; out[3] = u[0]; out[4] = u[1]; out[5] = u[2];
+    return out;
+  }
   const g0 = A3[0] * u[0] + A3[1] * u[1] + A3[2] * u[2], t0 = -g0 + Math.sqrt(g0 * g0 + K);
   let Px = A3[0] + t0 * u[0], Py = A3[1] + t0 * u[1], Pz = A3[2] + t0 * u[2];
   for (let i = 1; i < n - 1; i++) {
@@ -38,7 +42,8 @@ export function ruledFrame(P, m, fixedAng, sc, sw, out) {
 
 /** 母线和天球的交点 (同出射折射 tE = −q_E − √(q_E² − K) 那一支); 不相交 (出射全反射) 返回 null */
 function hitSphere(f) {
-  const q = f[0] * f[3] + f[1] * f[4] + f[2] * f[5], d = q * q - K;
+  const p2 = f[0] * f[0] + f[1] * f[1] + f[2] * f[2];
+  const q = f[0] * f[3] + f[1] * f[4] + f[2] * f[5], d = q * q - (Math.abs(p2 - 1) < 1e-9 ? 0 : K);   // 外反射时 |P| = 1
   if (d < 0) return null;
   const t = -q - Math.sqrt(d);
   return [f[0] + t * f[3], f[1] + t * f[4], f[2] + t * f[5]];

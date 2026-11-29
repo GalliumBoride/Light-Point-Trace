@@ -9,7 +9,7 @@ import { parsePaths, modeParams } from '../engine/formlogic.js';
 import { apexDegFromMiller, millerFromApexDeg, setSun, setIndex, axesMeta, isPyramidFace, LP, SqK } from '../engine/lp.js';
 import { apSupports } from '../engine/aperture.js';
 import { term, famInfo, skyName, epLabel, EP_KINDS } from './terms.js';
-import { classifyPath } from '../engine/classify.js';
+import { classifyPath, classifyExternal } from '../engine/classify.js';
 import { createTour } from './tour.js';
 import { PRESETS } from './presets.js';
 import { initGlossary } from './glossary.js';
@@ -116,15 +116,14 @@ function renderChain() {
     const toks = g.split('-').filter(t => t !== '');
     toks.forEach((t, i) => {
       const f = /^\d+$/.test(t) ? +t : NaN, kind = FACE_KIND(f);
-      const role = toks.length === 1 ? 'in' : i === 0 ? 'in' : i === toks.length - 1 ? 'out' : 'mid';
-      const chip = el('span', 'face ' + role);
+      const role = toks.length === 1 ? 'ext' : i === 0 ? 'in' : i === toks.length - 1 ? 'out' : 'mid';   // 单个面 = 外反射
+      const chip = el('span', 'face ' + (role === 'ext' ? 'mid' : role));
       chip.append(el('b', '', t), el('small', '', kind ? tr('role.' + role) : tr('face.none')));
       if (!kind) { chip.style.setProperty('--c', 'var(--bad)'); problems.push(tr('path.errNoFace', { t })); }
       chip.title = kind ? `${t}: ${kind}` : '';
       if (i > 0) row.append(el('span', 'arrow', '→'));
       row.append(chip);
     });
-    if (toks.length === 1) problems.push(tr('path.errShort', { g }));
     box.append(row);
   });
   if (groups.length > 6) problems.push(tr('path.errMax'));
@@ -140,8 +139,9 @@ function renderName() {
   box.textContent = ''; $('nameAside').textContent = '';
   const groups = $('inPath').value.trim().split(/[,;，；\s]+/).filter(Boolean);
   const faces = groups.length ? groups[0].split('-').filter(Boolean).map(Number) : [];
-  card.hidden = faces.length < 2 || faces.some(f => !Number.isInteger(f));
+  card.hidden = faces.length < 1 || faces.some(f => !Number.isInteger(f));
   if (card.hidden) return;
+  if (faces.length === 1) { renderNameExternal(faces[0], groups.length > 1); return; }
   const c = classifyPath(faces, { partial: !!S.partial, orient: S.mode });   // 同一片晕只列当前反射规则下真能走通的光路
   if (!c) { box.append(el('p', 'foot', tr(faces.some(f => f > 8) ? 'name.pyr' : 'name.none'))); return; }
   $('nameAside').textContent = tr('name.row', { n: c.row });
@@ -189,6 +189,43 @@ function renderName() {
   box.append(same);
   if (sm.conflict) box.append(el('p', 'foot', tr('name.conflict', { names: sm.conflict.join(' / ') })));
   if (groups.length > 1) box.append(el('p', 'foot', tr('name.multi')));
+}
+
+/** 名字卡片: 单个面 = 外反射. 名字只看这个面在各取向里是水平 / 竖直 / 斜的 */
+function renderNameExternal(f, multi) {
+  const box = $('nameBody'), c = classifyExternal(f);
+  if (!c) { box.append(el('p', 'foot', tr(f > 8 ? 'name.pyr' : 'name.none'))); return; }
+  $('nameAside').textContent = tr('name.ext.aside');
+  const grid = el('div', 'name-grid');
+  NAME_KEYS.forEach((k, m) => {
+    const b = el('button', 'name-item' + (m === S.mode ? ' on' : ''));
+    b.append(el('span', 'o', modeInfo(m).name), el('b', '', tr('name.ext.' + c.names[k])));
+    b.title = tr('name.switch', { o: modeInfo(m).name });
+    b.addEventListener('click', () => { if (S.mode !== m) { S.mode = m; syncMode(); compute(); } });
+    grid.append(b);
+  });
+  box.append(grid);
+  const k = NAME_KEYS[S.mode], oName = modeInfo(S.mode).name, R0 = c.roles[S.mode], nm = c.names[k];
+  const ol = el('ol', 'name-steps');
+  const li = h => { const x = el('li'); x.innerHTML = h; ol.append(x); };
+  li(tr('name.ext.s1', { f }));
+  li(tr('name.ext.s2', { o: oName, f, k: tr('name.k.' + R0.k) }) + ' ' + tr('name.ext.why.' + nm));
+  box.append(ol);
+  const res = el('p', 'name-res');
+  res.innerHTML = nm === 'none' || nm === 'down' ? tr('name.ext.noName', { o: oName }) : tr('name.result', { o: oName, name: tr('name.ext.' + nm) });
+  box.append(res);
+  if (c.same[k].length) {
+    const same = el('div', 'name-same');
+    same.append(el('span', 'lbl', tr('name.ext.same', { o: oName })));
+    for (const g of c.same[k]) {
+      const b = el('button', 'pchip', String(g));
+      b.title = tr('name.load', { p: g });
+      b.addEventListener('click', () => setPathText(String(g), 0));
+      same.append(b);
+    }
+    box.append(same);
+  }
+  if (multi) box.append(el('p', 'foot', tr('name.multi')));
 }
 
 let editTimer = 0;
@@ -1062,8 +1099,8 @@ function probeBlock(d, col, P) {
     r.append(el('span', 'm', state === 'ok' ? '✓' : state === 'bad' ? '✗' : '–'), el('span', '', text), el('code', '', code));
     box.append(r);
   };
-  const tol = 1e-8, faces = d.faces, f0 = faces[0], fE = faces[faces.length - 1];
-  ck(d.g0 >= -tol ? 'ok' : 'bad', tr(d.g0 >= -tol ? 'probe.lit' : 'probe.unlit', { f: f0 }), `g₀ = ${sg(d.g0)}`);
+  const tol = 1e-8, faces = d.faces, f0 = faces[0], fE = faces[faces.length - 1], ext = faces.length === 1;
+  ck(d.g0 >= -tol ? 'ok' : 'bad', tr(d.g0 >= -tol ? (ext ? 'probe.extLit' : 'probe.lit') : 'probe.unlit', { f: f0 }), `g₀ = ${sg(d.g0)}`);
   d.qs.forEach((q, i) => {
     const f = faces[i + 1];
     ck(q <= tol ? 'ok' : 'bad', tr(q <= tol ? 'probe.hit' : 'probe.miss', { f }), `q${i + 1} = ${sg(q)}`);
@@ -1073,7 +1110,7 @@ function probeBlock(d, col, P) {
     else ck('bad', tr('probe.leak', { f }), `< −0.846`);
   });
   const ex = d.qE <= -SqK + 1e-6;
-  ck(ex ? 'ok' : 'bad', tr(ex ? 'probe.out' : 'probe.trapped', { f: fE }), `q_E = ${sg(d.qE)}`);
+  if (!ext) ck(ex ? 'ok' : 'bad', tr(ex ? 'probe.out' : 'probe.trapped', { f: fE }), `q_E = ${sg(d.qE)}`);   // 外反射没有出射这一步
   if (P.real && Number.isFinite(d.margin)) {
     const okA = d.margin > -1e-6 * Math.max(1, P.h);
     ck(okA ? 'ok' : 'bad', tr(okA ? 'probe.apOk' : 'probe.apBad'), tr('probe.margin', { v: sg(d.margin) }));

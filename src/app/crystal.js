@@ -173,7 +173,7 @@ export class CrystalPreview {
     const depth = fc => fc.pts.reduce((s, p) => s + p[0] * v[0] + p[1] * v[1] + p[2] * v[2], 0) / fc.pts.length;
     faces.sort((a, b) => depth(a) - depth(b));
     const used = this.faces, f0 = used[0], fE = used[used.length - 1];
-    const roleOf = f => (!used.includes(f) ? null : f === f0 ? 'in' : f === fE ? 'out' : 'mid');
+    const roleOf = f => (!used.includes(f) ? null : used.length === 1 ? 'mid' : f === f0 ? 'in' : f === fE ? 'out' : 'mid');   // 单个面 = 外反射, 按反射面上色
     this.hit = [];
     ctx.lineJoin = 'round';
     for (const fc of faces) {

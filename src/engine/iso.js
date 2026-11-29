@@ -249,6 +249,7 @@ const sameFib = (a, b) => a.length === b.length && a.every(p => b.some(q => Math
  * 返回 { status, kind, levels, curves: [{ c, D: Float32Array (x,y,z)×n }], ms }
  */
 export function computeIso(P, om, fx, fams, lines, opts = {}) {
+  if (P.faces.length === 1) return { status: 'none', curves: [], levels: [] };   // 外反射没做等光强线
   const t0 = performance.now();
   if (AP.on && P.apSupported) return { status: 'aperture', curves: [], levels: [] };
   const M = makeIso(P, om, fx, opts.weight === 'geo' ? 'geo' : 'fresnel');

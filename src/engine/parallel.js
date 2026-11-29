@@ -8,7 +8,7 @@
 // (3) 汇聚点: 焦散 J = 0 上有一整段姿态把光送到同一个方向 — 自由度在这里坍缩, 一条线压成天上一点 (例: 柱晶 3-1-5-7 的反日点,
 //     Lowitz 3-1-6 的太阳点). 这段「焦散」在天上没有长度, 它和边界的交点也都落在这一点上; 换成一个汇聚点 ◎, 原来那些交点去掉.
 
-import { jana3, validAt, skyD } from './lp.js';
+import { LP, jana3, validAt, skyD } from './lp.js';
 
 const D2R = Math.PI / 180;
 const CAUSTIC = '焦散';
@@ -104,7 +104,9 @@ export function tidyEndpoints(eps, pr, om, fx) {
   if (P.zw || empty) out = out.filter(r => r.kind === 'aper' || hasValidNeighbour(P, om, fx, r));
   // (3) 汇聚点 (只在平行光路上找: 它来自 D = L·S 的对称结构, 普通光路不会有). 汇聚段很短时 (只擦过区域一角, 网格根点不够)
   //     也能认出来: 两个焦散端落在天上同一点, 取向却不同
-  const F = empty || !P.zw ? [] : focalPoints(P, ori, om, fx);
+  // 外反射 (单个面) 也会把一整段焦散压成一点 (如柱晶 3 的映日); 太阳本身那个 (掠射, g0 = 0 → D = S) 不算
+  const ext = P.faces.length === 1;
+  const F = empty || !(P.zw || ext) ? [] : focalPoints(P, ori, om, fx).filter(f => !ext || ang(f.D, LP.A3) > 1e-6);
   if (!empty && P.zw) {
     const ce = out.filter(r => r.label.includes(CAUSTIC));
     for (let a = 0; a < ce.length; a++)

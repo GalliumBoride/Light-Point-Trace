@@ -25,7 +25,7 @@ export function parsePaths(text) {
       if (!ok) return null;
       p.push(f);
     }
-    if (p.length < 2) return null;
+    if (p.length < 1) return null;                                     // 单个面 = 外反射
     res.push(p);
   }
   if (res.length < 1 || res.length > 6) return null;

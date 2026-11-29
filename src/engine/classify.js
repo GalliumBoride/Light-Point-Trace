@@ -338,6 +338,27 @@ export function classifyPath(faces, opts = {}) {
   };
 }
 
+/**
+ * 单个面 = 外反射 (光照到面的外侧就反射走): 名字只看这个面在各取向里的样子.
+ * 水平面朝上 → 映日 (subsun); 朝下 → 太阳在地平线上时照不到 (down); 竖直面 → 幻日环的外反射部分 (phc); 斜的 → 没有通用名 (none).
+ * 返回 { face, names: {column…}, roles: [{o, k}], same: {column: [同名的其它面]…} }; 锥面 / 非法面号返回 null.
+ */
+export function classifyExternal(f) {
+  if (!(f >= 1 && f <= 8)) return null;
+  const nameOf = (g, O) => {
+    const k = faceKind(WEB2K[g], O);
+    return k === 'flat' ? (dot(NORM[WEB2K[g]], O.V) > 0 ? 'subsun' : 'down') : k === 'upright' ? 'phc' : 'none';
+  };
+  const names = {}, roles = [], same = {};
+  ORIENTS.forEach(O => {
+    const nm = nameOf(f, O);
+    names[O.key] = nm;
+    roles.push({ o: O.key, k: faceKind(WEB2K[f], O) });
+    same[O.key] = nm === 'subsun' || nm === 'phc' ? [1, 2, 3, 4, 5, 6, 7, 8].filter(g => g !== f && nameOf(g, O) === nm) : [];
+  });
+  return { face: f, names, roles, same };
+}
+
 /** 自检用: 表里每一行的光路都要分回自己那一行 */
 export function selfTest() {
   let bad = 0;

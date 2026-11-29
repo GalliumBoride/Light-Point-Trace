@@ -158,7 +158,11 @@ export function newC3(P) {
 
 const _E = new Float64Array(9);
 
-/** Chain3: 写入 out (newC3 分配), 返回 out. */
+/**
+ * Chain3: 写入 out (newC3 分配), 返回 out.
+ * 只有一个面 (如 Parry 3、板晶 1) = 外反射: 光照到这个面的外侧就弹走, 不进晶体. D = S − 2(S·u)u (太阳在面里的镜像),
+ * 成立条件只有「面被照到」g0 ≥ 0; 没有折射、没有出射临界 (qE 记 −∞, valid3 的出射判据自动成立).
+ */
 export function chain3(sc, sw, m, fixedAng, P, out) {
   const e = orientOf(m, fixedAng, sc, sw, _E);
   const A3 = LP.A3, cf = P.coef, n = P.faces.length;
@@ -167,6 +171,11 @@ export function chain3(sc, sw, m, fixedAng, P, out) {
   let uy = c1 * e[1] + c2 * e[4] + c3 * e[7];
   let uz = c1 * e[2] + c2 * e[5] + c3 * e[8];
   const g0 = A3[0] * ux + A3[1] * uy + A3[2] * uz;
+  if (n === 1) {
+    out.g0 = g0; out.qE = -Infinity;
+    out.Dx = A3[0] - 2 * g0 * ux; out.Dy = A3[1] - 2 * g0 * uy; out.Dz = A3[2] - 2 * g0 * uz;
+    return out;
+  }
   const t0 = -g0 + Math.sqrt(g0 * g0 + K);
   let Px = A3[0] + t0 * ux, Py = A3[1] + t0 * uy, Pz = A3[2] + t0 * uz;
   out.g0 = g0;
@@ -254,9 +263,26 @@ function janaPar(e, P) {
   return (a1 * b2 - a2 * b1) * X0 + (a2 * b0 - a0 * b2) * X1 + (a0 * b1 - a1 * b0) * X2;
 }
 
+/** 外反射 (单个面) 的 J: D = S − 2 g0 u, dD = −2 (dg0 u + g0 du), du = w × u */
+function janaExt(e, P) {
+  const cf = P.coef, A3 = LP.A3;
+  const ux = cf[0] * e[0] + cf[1] * e[3] + cf[2] * e[6], uy = cf[0] * e[1] + cf[1] * e[4] + cf[2] * e[7], uz = cf[0] * e[2] + cf[1] * e[5] + cf[2] * e[8];
+  const g0 = A3[0] * ux + A3[1] * uy + A3[2] * uz;
+  const d = k => {
+    const wx = _JW[3 * k], wy = _JW[3 * k + 1], wz = _JW[3 * k + 2];
+    const dux = wy * uz - wz * uy, duy = wz * ux - wx * uz, duz = wx * uy - wy * ux;
+    const dg = A3[0] * dux + A3[1] * duy + A3[2] * duz;
+    return [-2 * (dg * ux + g0 * dux), -2 * (dg * uy + g0 * duy), -2 * (dg * uz + g0 * duz)];
+  };
+  const a = d(0), b = d(1);
+  const D0 = A3[0] - 2 * g0 * ux, D1 = A3[1] - 2 * g0 * uy, D2 = A3[2] - 2 * g0 * uz;
+  return (a[1] * b[2] - a[2] * b[1]) * D0 + (a[2] * b[0] - a[0] * b[2]) * D1 + (a[0] * b[1] - a[1] * b[0]) * D2;
+}
+
 export function jana3(sc, sw, m, fixedAng, P) {
   const e = orientOf(m, fixedAng, sc, sw, _JE);
   gens(m, fixedAng, sc, sw, _JW);
+  if (P.faces.length === 1) return janaExt(e, P);
   if (P.zw) return janaPar(e, P);
   const cf = P.coef, n = P.faces.length, A3 = LP.A3;
   const U = n <= 64 ? _JU : new Float64Array(3 * n);
@@ -327,6 +353,7 @@ export function jana3(sc, sw, m, fixedAng, P) {
 export function algFams(faces) {
   const fams = [];
   fams.push({ name: 'g0=0 入射掠射', kind: 0, j: 0, sense: 1 });
+  if (faces.length === 1) return fams;                                  // 外反射: 只有「面被照到」这一条
   for (let j = 0; j < faces.length - 2; j++) {
     const f = faces[j + 1];
     fams.push({ name: `q${j + 1}(面${f})=0 退化`, kind: 1, j, sense: -1 });

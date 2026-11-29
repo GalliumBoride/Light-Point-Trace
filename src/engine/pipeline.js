@@ -60,6 +60,8 @@ export function computeMain(faces, modeIdx, om, fx, rollDeg) {
 /** 末端点 (2DOF): 闭式引擎 + 真实晶体孔径末端点, 再整理 (假焦散端 / 孤立交点 / 汇聚点, 见 parallel.js). */
 export function computeEps(pr, om, fx) {
   let eps;
+  // 外反射 (单个面): 唯一的边界「面被照到」在天上缩成太阳本身 (g0 = 0 时 D = S), 没有末端点可算
+  if (pr.faces.length === 1) return tidyEndpoints([], pr, om, fx);   // 只剩汇聚点 (焦散整段压成一点, 如映日)
   try { eps = computeEndpoints(pr.faces, om, fx); } catch (e) { eps = []; }
   try { eps.push(...apertureEndpoints(pr.P, pr.ori, om, fx)); } catch (e) { /* 同 C#: 忽略 */ }
   if (zenHalfOn(om)) eps = zenHalfEndpoints(eps, pr.P, om, fx, allFams(pr.P, om));

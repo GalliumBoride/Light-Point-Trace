@@ -216,12 +216,14 @@ export class SphereView {
           const col = multi ? pcol : th.palette[skyColorIndex(pr, s.name, fi) % th.palette.length];
           for (const sy of mirrors) {
             const n = s.pts.length / 3, pos = new Float32Array(3 * n);
+            let ext = 0;                                                  // 弧压成一点 (外反射的映日): 画大一点
             for (let i = 0; i < n; i++) {
               const x = s.pts[3 * i], y = s.pts[3 * i + 1], z = s.pts[3 * i + 2], nn = Math.hypot(x, y, z) || 1;
               pos[3 * i] = RS * x / nn; pos[3 * i + 1] = sy * RS * y / nn; pos[3 * i + 2] = RS * z / nn;
+              ext = Math.max(ext, Math.abs(pos[3 * i] - pos[0]) + Math.abs(pos[3 * i + 1] - pos[1]) + Math.abs(pos[3 * i + 2] - pos[2]));
             }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-            const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: hex(col), size: 2.2, sizeAttenuation: false,
+            const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: hex(col), size: n && ext < 1e-6 ? 8 : 2.2, sizeAttenuation: false,
                                                                       transparent: true, opacity: 0.95 }));
             pts.renderOrder = 3;
             add(pts, 'arc');

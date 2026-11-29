@@ -92,6 +92,7 @@ function chainW(P, w) {
   const cf = P.coef, n = P.faces.length, K = LPm.K;
   let ux = cf[0], uy = cf[1], uz = cf[2];
   const g0 = w[0] * ux + w[1] * uy + w[2] * uz;
+  if (n === 1) return { g0, qs: [], qE: -Infinity, D: nrm([w[0] - 2 * g0 * ux, w[1] - 2 * g0 * uy, w[2] - 2 * g0 * uz]) };   // 外反射
   const t0 = -g0 + Math.sqrt(g0 * g0 + K);
   let Px = w[0] + t0 * ux, Py = w[1] + t0 * uy, Pz = w[2] + t0 * uz;
   const qs = [];
@@ -110,6 +111,10 @@ function chainW(P, w) {
 function devW(P, w) {
   const cf = P.coef, n = P.faces.length, K = LPm.K, w0 = w[0], w1 = w[1], w2 = w[2];
   let ux = cf[0], uy = cf[1], uz = cf[2];
+  if (n === 1) {                                                        // 外反射: 偏向角 = π − 2·入射角
+    const g = w0 * ux + w1 * uy + w2 * uz, Dx = w0 - 2 * g * ux, Dy = w1 - 2 * g * uy, Dz = w2 - 2 * g * uz;
+    return Math.acos(clamp1(w0 * Dx + w1 * Dy + w2 * Dz));
+  }
   const g0 = w0 * ux + w1 * uy + w2 * uz, t0 = -g0 + Math.sqrt(g0 * g0 + K);
   let Px = w0 + t0 * ux, Py = w1 + t0 * uy, Pz = w2 + t0 * uz;
   for (let i = 1; i < n - 1; i++) {
@@ -127,6 +132,7 @@ function devW(P, w) {
 /** 各条边界的判据 (≥ 0 成立, 同 lift.js margin) 与它们的名字 / 种类 (与 lp.js 的族一致). */
 function fenceMeta(P) {
   const out = [{ name: 'g0=0 入射掠射', kind: 0, j: 0 }];
+  if (P.faces.length === 1) return out;                                 // 外反射: 只有「面被照到」
   for (let j = 0; j < P.faces.length - 2; j++) {
     const f = P.faces[j + 1];
     out.push({ name: `q${j + 1}(面${f})=0 退化`, kind: 1, j });
@@ -138,6 +144,7 @@ function fenceMeta(P) {
 }
 function marginsW(P, w, c = chainW(P, w)) {
   const SqK = LPm.SqK, m = [c.g0];
+  if (P.faces.length === 1) return m;
   for (const q of c.qs) { m.push(-q); if (!LP.partial) m.push(q + SqK); }
   m.push(-SqK - c.qE);
   if (AP.on && P.apSupported) { const a = apMarginW(P.faces, w[0], w[1], w[2]); m.push(Number.isFinite(a) ? a : 1); }

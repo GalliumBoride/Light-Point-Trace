@@ -413,19 +413,22 @@ export class Renderer {
 
   drawLineSet(lines, col, full) {
     const V = this.V, p = this.proj, ctx = this.ctx;
-    const okPath = new Path2D(), noPath = new Path2D();
+    const okPath = new Path2D(), noPath = new Path2D(), dotPath = new Path2D();
     const stepL = 1;                 // 拖动时也逐点连 (抽稀会让短线段、尖端的补线一闪一闪地消失)
+    const rDot = Math.max(3, 1.6 * V.lineW);
     for (let mirror = 0; mirror < (V.sym ? 2 : 1); mirror++) {
       const ySign = mirror === 0 ? 1 : -1;
       for (const flat of lines) {
         const n = flat.length / 4;
         let hasPrev = false, prevOk = false, px = 0, py = 0, pX = 0, pY = 0, pZ = 0;
         let lastOk = null, lastNo = null;
+        let nv = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;   // 成立点在屏幕上的范围
         for (let i = 0; i < n; i += stepL) {
           const X = flat[4 * i], Y = ySign * flat[4 * i + 1], Z = flat[4 * i + 2];
           const ok = p.project(X, Y, Z);
           const sx = p.x, sy = p.y;
           const valid = flat[4 * i + 3] > 0.5;
+          if (ok && valid) { nv++; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
           if (ok && hasPrev && p.connect(pX, pY, pZ, X, Y, Z)) {
             if (valid && prevOk) {
               if (lastOk !== i - stepL) okPath.moveTo(px, py);
@@ -437,11 +440,14 @@ export class Renderer {
           }
           hasPrev = ok; px = sx; py = sy; prevOk = valid; pX = X; pY = Y; pZ = Z;
         }
+        // 整条线压成了天上一点 (外反射的映日、汇聚点…): 线画不出来, 画一个圆点
+        if (nv >= 2 && x1 - x0 < 1.5 && y1 - y0 < 1.5) { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; dotPath.moveTo(cx + rDot, cy); dotPath.arc(cx, cy, rDot, 0, 2 * Math.PI); }
       }
     }
     ctx.lineCap = 'round';
     if (full) { ctx.strokeStyle = css(col, 0.32); ctx.lineWidth = Math.max(1, V.lineW * 0.6); ctx.stroke(noPath); }
     ctx.strokeStyle = css(col); ctx.lineWidth = V.lineW; ctx.stroke(okPath);
+    ctx.fillStyle = css(col); ctx.fill(dotPath);
   }
 
   drawCircle3D(gen, stroke, width, dash) {
