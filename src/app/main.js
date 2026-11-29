@@ -924,7 +924,7 @@ function renderCurves() {
         const t = el('div', 't');
         t.append(el('b', '', skyName(name, pr.faces, P.partial)), el('code', '', tr('d3.len', { v: len.toFixed(len < 10 ? 1 : 0) })));
         const q = el('button', 'qmark', '?'); q.dataset.term = name.startsWith('圆弧|') ? 'arc3' : 'dof3'; t.append(q);
-        row.append(sw, t, el('span'), el('div', 'd', tr(name.startsWith('圆弧|') ? 'd3.arcDesc' : 'd3.sliceDesc')));
+        row.append(sw, t, el('span'), el('div', 'd', tr(name.startsWith('圆弧|') ? 'd3.arcDesc' : name.endsWith('|端面像') ? 'd3.wholeSliceDesc' : 'd3.sliceDesc')));
         box.append(row);
       }
       if (pr.d3 && k === T.paths.length - 1) box.append(el('div', 'info-note', tr('d3.curvesNote', { c: pr.d3.circles.map(c => c.d.toFixed(2) + '°').join(', ') || '—' })));

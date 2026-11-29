@@ -43,7 +43,7 @@ export function skyName(key, faces, partial) {
   if (key === 'Parry轨迹(1DOF)' || key === '固定ζ极点退化1DOF') return t('sky.dof1');
   if (key.startsWith('端面|')) {                       // 三自由度外轮廓: 第三个角取区间一端时的 2DOF 曲线
     const [, z, fam] = key.split('|'), fm = famFromName(fam);
-    return t('d3.slice', { z: +(+z).toFixed(1), name: fm ? famInfo(fm, faces, partial).title : fam });
+    return t('d3.slice', { z: +(+z).toFixed(1), name: fam === '端面像' ? t('d3.wholeSlice') : fm ? famInfo(fm, faces, partial).title : fam });
   }
   if (key.startsWith('圆弧|')) { const [, d, src] = key.split('|'); return t('d3.arc', { d, src: t('d3.src.' + src) }); }
   if (key === 'ζ边界') return t('sky.zenEdge');

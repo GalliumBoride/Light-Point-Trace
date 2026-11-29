@@ -18,6 +18,7 @@ import { AP, apMarginW, apOk } from './aperture.js';
 import { computeOri, computeEps, computeLines } from './pipeline.js';
 import { zenEdgeSky } from './zenhalf.js';
 import { fisheyeOf } from './lift.js';
+import { isCollapsed } from './collapse.js';
 
 const TAU = 2 * Math.PI, D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -511,6 +512,54 @@ function makeMember(P, F, SF, fences, interior) {
   return member;
 }
 
+// ============================================================ 端面整块压成一条线
+/**
+ * 降自由度的端面: 两个角里有一个根本不动天上的点 (如面 1 外反射: 转 roll 时底面法线不动), 整个端面的像只是一条曲线,
+ * 它的 2DOF 边界线、焦散都缩成了点. 外轮廓要直接用这条曲线: 沿会动的那个角扫一圈 (纯一维), 每个位置在不动的那个角里
+ * 找一个成立的取向. 成立段的两头沿扫描方向二分到 1e-12. 返回 [{ D: [...], box: [[sc, sw, z]] }].
+ * 不动的角不沿坐标轴 (两个都会动) 时返回 [].
+ */
+function collapsedImage(P, om, fx, N = 3600) {
+  const ax = LPm.axesMeta(om), X0 = ax.x0 * D2R, X1 = ax.x1 * D2R, Y0 = ax.y0 * D2R, Y1 = ax.y1 * D2R;
+  const c = newC3(P), Dat = (x, y) => { chain3(x, y, om, fx, P, c); return nrm([c.Dx, c.Dy, c.Dz]); };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  let gx = 0, gy = 0;
+  for (let k = 0; k < 64; k++) {
+    const x = X0 + (X1 - X0) * ((k * 0.618034 + 0.05) % 1), y = Y0 + (Y1 - Y0) * ((k * 0.381966 + 0.1) % 1), h = 1e-4;
+    gx = Math.max(gx, dist(Dat(x + h, y), Dat(x - h, y))); gy = Math.max(gy, dist(Dat(x, y + h), Dat(x, y - h)));
+  }
+  let sweepX;
+  if (gy < 1e-7 * gx) sweepX = true; else if (gx < 1e-7 * gy) sweepX = false; else return [];
+  const S0 = sweepX ? X0 : Y0, S1 = sweepX ? X1 : Y1, T0 = sweepX ? Y0 : X0, T1 = sweepX ? Y1 : X1, NT = 24;
+  const xy = (s, t) => (sweepX ? [s, t] : [t, s]);
+  const find = s => {                                 // 不动的那个角里任一成立的取向
+    for (let k = 0; k < NT; k++) { const p = xy(s, T0 + (T1 - T0) * (k + 0.5) / NT); if (LPm.validAt(P, om, fx, p[0], p[1], 0)) return p; }
+    return null;
+  };
+  const edge = (sIn, sOut) => {                       // 成立 → 不成立 的交界
+    let a = sIn, b = sOut, pa = find(a);
+    for (let it = 0; it < 48 && Math.abs(b - a) > 1e-12; it++) { const m = 0.5 * (a + b), pm = find(m); if (pm) { a = m; pa = pm; } else b = m; }
+    return pa;
+  };
+  const out = [];
+  let run = null, prevS = S0, prevOk = false;
+  const push = p => { if (!run) run = { D: [], box: [], i0: null }; run.D.push(Dat(p[0], p[1])); run.box.push([wrap2(p[0]), wrap2(p[1]), fx]); };
+  for (let i = 0; i <= N; i++) {
+    const s = S0 + (S1 - S0) * i / N, p = find(s);
+    if (p && !prevOk && i > 0) { push(edge(s, prevS)); }
+    if (p) { if (!run) run = { D: [], box: [], i0: i }; if (run.i0 === null) run.i0 = i; push(p); }
+    else if (prevOk) { push(edge(prevS, s)); run.i1 = i - 1; out.push(run); run = null; }
+    prevS = s; prevOk = !!p;
+  }
+  if (run) { run.i1 = N; out.push(run); }
+  // 周期: 首尾两段在 0° / 360° 接上
+  if (out.length > 1 && out[0].i0 === 0 && out[out.length - 1].i1 === N) {
+    const L = out.pop(), F0 = out[0];
+    F0.D = [...L.D, ...F0.D.slice(1)]; F0.box = [...L.box, ...F0.box.slice(1)];
+  }
+  return out.filter(r => r.D.length >= 2).map(r => ({ D: r.D, box: r.box }));
+}
+
 // ============================================================ 主入口
 /**
  * P: PathCtx; F: famSpec(...). 全局配置 (setConfig) 已设好.
@@ -569,6 +618,11 @@ export function analyzeDof3(P, F, opts = {}) {
         flush();
       });
     }
+  });
+  // 端面整块压成一条线 (见 collapsedImage): 那条像本身就是候选
+  slices.forEach((sl, si) => {
+    if (!sl.face || !isCollapsed(P, F.om, sl.z)) return;
+    for (const r of collapsedImage(P, F.om, sl.z)) raw.push({ src: 'slice', si, fam: '端面像', kind: 9, D: r.D, box: r.box });
   });
   // 去重叠: 对称的配置 (如柱晶 ζ = 90° 左右对称) 里同一条天空曲线会被两段取向曲线各画一遍. 重叠 (贴着且平行) 的部分只留先到的一份
   const cands = [];
@@ -632,7 +686,7 @@ export function analyzeDof3(P, F, opts = {}) {
   {
     const groups = [];
     arcs.forEach((a, ai) => {
-      if (a.cls === 'none') return;
+      if (a.cls === 'none' || !(a.d > 1e-6)) return;                  // 半径 0 = 太阳本身 (外反射掠射处偏向角为 0), 不是圆弧
       let g = groups.find(q => Math.abs(q.d - a.d) < 1e-7);
       if (!g) groups.push(g = { d: a.d, cls: a.cls, iv: [] });
       const ph0 = Math.atan2(dot(a.D[0], SF.y), dot(a.D[0], SF.x)), len = a.psi[a.psi.length - 1] - a.psi[0];
