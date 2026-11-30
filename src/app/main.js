@@ -393,7 +393,7 @@ pool.onMessage = m => {
   switch (m.type) {
     case 'sky': Object.assign(pr, { sky: m.sky, mc: m.mc, traceMs: m.ms }); break;
     case 'ori': Object.assign(pr, { ori: m.ori, oriMs: m.ms }); break;
-    case 'eps': pr.eps = m.eps; pr.epsMs = m.ms; break;
+    case 'eps': pr.eps = m.eps; pr.epsMs = m.ms; pr.arcs1 = m.arcs && m.arcs.length ? m.arcs : null; break;   // arcs: 一自由度 / 降成一条线的弧, 画到精确末端点
     case 'lines': pr.lines = new Map(m.lines.map(l => [l.name, l])); pr.linesMs = m.ms; break;
     case 'band': pr.band = m.band; pr.bandMs = m.ms; break;            // 有限太阳的半影带 (连线之后才到)
     case 'slice': {                                // 三自由度: 区间一端的 2DOF 取向平面 (取向空间的顶/底面)
@@ -953,7 +953,6 @@ function renderEndpoints() {
   const T = R;
   $('epAside').textContent = '';
   if (!T) return;
-  if (!T.params.twoDof && !T.params.dof3) { sum.append(el('div', 'ep-note', tr('eps.only2dof'))); return; }
   const d3 = !!T.params.dof3;
   const rows = [];
   let hidden = 0, pending = false;

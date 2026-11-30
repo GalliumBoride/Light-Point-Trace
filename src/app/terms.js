@@ -75,6 +75,8 @@ export function epLabel(label, partial) {
     if (s === 'exit') return t('ep.exit');
     if (s === '焦散') return t('ep.caustic');
     if (s === 'Ω边界') return t('ep.omega');
+    if (s === '弧折回') return t('ep.arcTurn');                     // 一自由度的弧 (ep1.js)
+    if (s === '弧尖点') return t('ep.arcCusp');
     if (s === 'ζ边界') return t('ep.zenEdge');
     if (s.startsWith('可达带上界')) return t('ep.reachUp');
     if (s.startsWith('可达带下界')) return t('ep.reachLo');

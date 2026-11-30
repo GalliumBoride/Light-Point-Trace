@@ -15,6 +15,7 @@ import { mirrorPath } from './engine/mirror.js';
 import { famSpec, analyzeDof3, packDof3, mcDof3, spaceData, liftData } from './engine/dof3.js';
 import { ruled1, ruledPrepare, ruledFamPieces } from './engine/ruled.js';
 import { bands1, bands2 } from './engine/sunsize.js';
+import { endpoints1D, spec1 } from './engine/ep1.js';
 
 let S = null;   // { pr: { P, faces, name, ori, eps }, om, fx, cfg }
 let S3 = null;  // 三自由度: { P, F, A, cfg }
@@ -63,6 +64,13 @@ function runSky(m, P, om, fx) {
     sky.push({ name, pts: a });
   }
   post({ type: 'sky', job: m.job, idx: m.idx, sky, mc: f32(r.mc), ms: performance.now() - t0 });
+  // 一自由度的弧 (板晶 / Parry) 的末端点: 停下、折回、尖点、汇聚点 (ep1.js)
+  if (m.modeIdx === 1 || m.modeIdx === 2) {
+    const t1 = performance.now();
+    let eps = [], arcs = [];
+    try { const E = endpoints1D(P, om, fx, spec1(P, om, fx, m.modeIdx, m.fixedDeg)); arcs = E.runs || []; eps = E.map(r => ({ ...r, alive: true })); } catch (e) { eps = []; }
+    post({ type: 'eps', job: m.job, idx: m.idx, eps, arcs, ms: performance.now() - t1 });
+  }
   // 有限大小的太阳: 一自由度的弧 (板晶 / Parry) 加粗成带
   const sunR = (m.cfg.sunR || 0) * Math.PI / 180;
   if (sunR > 0 && (m.modeIdx === 1 || m.modeIdx === 2) && sky.length) {
@@ -119,10 +127,11 @@ function oriStages(P, om, fx, emit) {
 
   t = performance.now();
   pr.eps = computeEps(pr, om, fx);
+  const arcs = pr.eps.runs || null;                // 降成一条线时 (ep1.js): 那条线本身, 画到精确末端点
   if (collapsed) pr.eps = pr.eps.filter(r => !isCausticEp(r));
   const eps = pr.eps.map(r => ({ kind: r.kind, label: r.label, sc: r.sc, sw: r.sw, D: r.D, az: r.az, el: r.el,
                                  alive: epAlive(P, om, fx, r) }));
-  emit('eps', { eps }, performance.now() - t);
+  emit('eps', arcs ? { eps, arcs } : { eps }, performance.now() - t);
 
   t = performance.now();
   const out = [];

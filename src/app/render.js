@@ -24,6 +24,9 @@ export const PLOT_THEMES = {
 
 /** 等光强线各级的颜色 (由暗到亮的级别依次取; 避开边界的红/蓝和焦散的橙) */
 export const ISO_COL = [[106, 61, 154], [27, 158, 119], [177, 89, 40], [231, 41, 138], [60, 60, 60], [102, 166, 30]];
+/** xyz 连排 → 画线用的 xyz + 成立标记 (全部成立) */
+const toFlat4 = a => { const n = a.length / 3, f = new Float32Array(4 * n); for (let i = 0; i < n; i++) { f[4 * i] = a[3 * i]; f[4 * i + 1] = a[3 * i + 1]; f[4 * i + 2] = a[3 * i + 2]; f[4 * i + 3] = 1; } return f; };
+
 export const css = (c, a = 1) => a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 export const lensNames = () => L().lenses;     // 六种投影的名字 (随语言)
@@ -319,6 +322,13 @@ export class Renderer {
           const fl = pr.lines.get(fm.name); if (!fl) return;
           this.drawLineSet(fl.sky, multi ? this.pcol(k) : this.pal(fi), full && V.hlFull);
         });
+        // 降成一条线的二自由度光路: 那条线本身 (焦散的颜色)
+        if (pr.arcs1 && V.arcs) {
+          const fj = pr.ori.fams.findIndex(f => f.kind === 6);
+          this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(fj < 0 ? 0 : fj), true);
+        }
+      } else if (pr.arcs1 && V.arcs) {                 // 一自由度: 按参数顺序、画到精确末端点的折线 (ep1.js)
+        this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(0), true);
       } else if (pr.sky && V.arcs) {
         pr.sky.forEach((s, fi) => {
           const col = multi ? this.pcol(k) : this.pal(fi);

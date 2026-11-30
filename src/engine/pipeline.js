@@ -7,6 +7,8 @@ import { AP } from './aperture.js';
 import { computeEndpoints } from './ep.js';
 import { getFamLines, apertureEndpoints } from './formlogic.js';
 import { tidyEndpoints } from './parallel.js';
+import { isCollapsed } from './collapse.js';
+import { endpoints1D, specCollapsed } from './ep1.js';
 
 /**
  * 全局配置 (同窗体 Recompute 开头): 太阳高度°, 部分反射, 锥晶顶角°, 真实晶体孔径层.
@@ -60,6 +62,11 @@ export function computeMain(faces, modeIdx, om, fx, rollDeg) {
 /** 末端点 (2DOF): 闭式引擎 + 真实晶体孔径末端点, 再整理 (假焦散端 / 孤立交点 / 汇聚点, 见 parallel.js). */
 export function computeEps(pr, om, fx) {
   let eps;
+  // 降成一条线 (J ≡ 0): 取向平面里的边界交点只是线上的点, 不一定是线的两头 — 改用一维末端点 (ep1.js)
+  if (pr.collapsed ?? isCollapsed(pr.P, om, fx)) {
+    const sp = specCollapsed(pr.P, om, fx);
+    if (sp) return endpoints1D(pr.P, om, fx, sp);
+  }
   // 外反射 (单个面): 唯一的边界「面被照到」在天上缩成太阳本身 (g0 = 0 时 D = S), 没有末端点可算
   if (pr.faces.length === 1) return tidyEndpoints([], pr, om, fx);   // 只剩汇聚点 (焦散整段压成一点, 如映日)
   try { eps = computeEndpoints(pr.faces, om, fx); } catch (e) { eps = []; }

@@ -471,7 +471,6 @@ export default {
 
     'eps.title': '末端点',
     'eps.q': '末端点',
-    'eps.only2dof': '末端点只在 2DOF 取向 (柱晶 / Lowitz) 下有: 1DOF 的弧本身就是一条线.',
     'eps.hidden': '被剪',
     'eps.pending': '末端点计算中 …',
     'eps.count': '{n} 个 · 单击定位',
@@ -511,6 +510,8 @@ export default {
     'ep.exit': '出射临界',
     'ep.caustic': '焦散',
     'ep.omega': '有效区边界',
+    'ep.arcTurn': '弧在这里掉头, 原路返回 (光堆在这里, 最亮)',
+    'ep.arcCusp': '弧在这里拐成一个尖, 再朝别处去',
     'ep.reachUp': '可达带上界',
     'ep.reachLo': '可达带下界',
     'ep.seam': '接缝(面{f})',

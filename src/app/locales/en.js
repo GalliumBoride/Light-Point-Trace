@@ -471,7 +471,6 @@ export default {
 
     'eps.title': 'Endpoints',
     'eps.q': 'Endpoints',
-    'eps.only2dof': 'Endpoints exist only for 2DOF orientations (Column / Lowitz): a 1DOF arc is itself just a line.',
     'eps.hidden': 'Clipped',
     'eps.pending': 'Computing endpoints …',
     'eps.count': '{n} · click to locate',
@@ -511,6 +510,8 @@ export default {
     'ep.exit': 'Exit critical',
     'ep.caustic': 'Caustic',
     'ep.omega': 'Valid-region boundary',
+    'ep.arcTurn': 'the arc turns back here along itself (light piles up: brightest)',
+    'ep.arcCusp': 'the arc makes a sharp point here and heads off elsewhere',
     'ep.reachUp': 'Reachable band, upper edge',
     'ep.reachLo': 'Reachable band, lower edge',
     'ep.seam': 'Seam (face {f})',

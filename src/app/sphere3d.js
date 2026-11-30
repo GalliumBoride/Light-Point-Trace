@@ -229,6 +229,16 @@ export class SphereView {
             add(pts, 'arc');
           }
         });
+      // 一自由度 / 降成一条线的弧: 按参数顺序画到精确末端点 (ep1.js)
+      if (pr.arcs1) {
+        const fj = pr.ori ? pr.ori.fams.findIndex(f => f.kind === 6) : 0;
+        const col = multi ? pcol : th.palette[(fj < 0 ? 0 : fj) % th.palette.length];
+        for (const sy of mirrors) {
+          const seg = [];
+          for (const a of pr.arcs1) for (let i = 0; i + 5 < a.length; i += 3) seg.push(RS * a[i], sy * RS * a[i + 1], RS * a[i + 2], RS * a[i + 3], sy * RS * a[i + 4], RS * a[i + 5]);
+          if (seg.length) { add(this._seg(seg, col, 2), 'arc'); add(this._seg(seg, col, 1.2, { ghost: true, opacity: 0.22 }), 'ghost'); }
+        }
+      }
       // 边界 / 焦散连线: 成立的段常显, 再画一份不做深度测试的淡色透出球背面;
       // 不成立的段 (形式延拓) 和根点只在右栏高亮这一族时画 — 同天空视图
       if (pr.ori)
