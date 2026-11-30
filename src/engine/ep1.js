@@ -167,8 +167,9 @@ export function endpoints1D(P, om, fx, spec, N = 7200) {
       if (E1) hi = DsUse.length - 1 - K;
       for (let k = lo; k <= hi; k++) poly.push(DsUse[k]);
       if (E1) {
-        const sA = S(idx[hi]);
-        for (let k = M - 1; k >= 1; k--) { const p = spec.pick(E1.s - (E1.s - sA) * (k / M) ** 2); if (p) poly.push(Dof(p)); }
+        // 首尾相接的段 (跨过 s1 → s0 接缝) 末端点在第二圈: 它的 s 要加一个周期, 与 sA (第二圈的样本) 同一圈, 否则加密点会扫过整条弧
+        const sA = S(idx[hi]), sE = E1.s + (spec.periodic && idx[idx.length - 1] >= N ? spec.s1 - spec.s0 : 0);
+        for (let k = M - 1; k >= 1; k--) { const p = spec.pick(sE - (sE - sA) * (k / M) ** 2); if (p) poly.push(Dof(p)); }
         poly.push(E1.D);
       }
       polys.push(Float32Array.from(poly.flat()));
