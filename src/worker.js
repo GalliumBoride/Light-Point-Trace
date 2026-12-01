@@ -17,6 +17,7 @@ import { ruled1, ruledPrepare, ruledFamPieces } from './engine/ruled.js';
 import { bands1, bands2 } from './engine/sunsize.js';
 import { endpoints1D, spec1, specCollapsed } from './engine/ep1.js';
 import { minDev1D, minDev2D } from './engine/mindev.js';
+import { kappaLines, kappaArcs } from './engine/kappa.js';
 
 let S = null;   // { pr: { P, faces, name, ori, eps }, om, fx, cfg }
 let S3 = null;  // 三自由度: { P, F, A, cfg }
@@ -68,14 +69,19 @@ function runSky(m, P, om, fx) {
   // 一自由度的弧 (板晶 / Parry) 的末端点: 停下、折回、尖点、汇聚点 (ep1.js)
   if (m.modeIdx === 1 || m.modeIdx === 2) {
     const t1 = performance.now();
-    let eps = [], arcs = [], md = [];
+    let eps = [], arcs = [], md = [], E = null;
     const sp = spec1(P, om, fx, m.modeIdx, m.fixedDeg);
-    try { const E = endpoints1D(P, om, fx, sp); arcs = E.runs || []; eps = E.map(r => ({ ...r, alive: true })); } catch (e) { eps = []; }
+    try { E = endpoints1D(P, om, fx, sp); arcs = E.runs || []; eps = E.map(r => ({ ...r, alive: true })); } catch (e) { eps = []; }
     post({ type: 'eps', job: m.job, idx: m.idx, eps, arcs, ms: performance.now() - t1 });
     // 最小偏向点 (mindev.js): 弧上离太阳最近的点
     const t2 = performance.now();
     try { md = minDev1D(P, om, fx, sp, eps); } catch (e) { md = []; }
     post({ type: 'mindev', job: m.job, idx: m.idx, md, ms: performance.now() - t2 });
+    // 凹凸度 κg (kappa.js): 弧上逐点, 与画线用的折线一一对应
+    const t3 = performance.now();
+    let kap = [];
+    try { kap = E && E.runsS ? kappaArcs(P, om, fx, sp, E.runsS) : []; } catch (e) { kap = []; }
+    post({ type: 'kappa', job: m.job, idx: m.idx, arcs: kap, ms: performance.now() - t3 });
   }
   // 有限大小的太阳: 一自由度的弧 (板晶 / Parry) 加粗成带
   const sunR = (m.cfg.sunR || 0) * Math.PI / 180;
@@ -101,6 +107,14 @@ function runOri(m, P, om, fx) {
       else if (pr.lines) md = minDev2D(P, om, fx, pr.ori.fams, pr.lines, pr.eps);
     } catch (e) { md = []; }
     post({ type: 'mindev', job, idx, md, ms: performance.now() - t });
+  }
+  // 凹凸度 κg (kappa.js): 每条边界 / 焦散线逐点; 降成一条线时沿那条线
+  {
+    const t = performance.now(), pr = S.pr;
+    try {
+      if (pr.collapsed) { const sp = specCollapsed(P, om, fx); post({ type: 'kappa', job, idx, arcs: sp && pr.arcsS ? kappaArcs(P, om, fx, sp, pr.arcsS) : [], ms: performance.now() - t }); }
+      else if (pr.lines) post({ type: 'kappa', job, idx, lines: kappaLines(P, om, fx, pr.ori.fams, pr.lines), ms: performance.now() - t });
+    } catch (e) { /* 算不出来就不画 */ }
   }
   // 有限大小的太阳: 每条边界线的半影带 (连线算完以后再算, 不耽误先出图)
   const sunR = (m.cfg.sunR || 0) * Math.PI / 180;
@@ -144,6 +158,7 @@ function oriStages(P, om, fx, emit) {
   t = performance.now();
   pr.eps = computeEps(pr, om, fx);
   const arcs = pr.eps.runs || null;                // 降成一条线时 (ep1.js): 那条线本身, 画到精确末端点
+  pr.arcsS = pr.eps.runsS || null;                 // 那条线每点的参数 (凹凸度要用)
   if (collapsed) pr.eps = pr.eps.filter(r => !isCausticEp(r));
   const eps = pr.eps.map(r => ({ kind: r.kind, label: r.label, sc: r.sc, sw: r.sw, D: r.D, az: r.az, el: r.el,
                                  alive: epAlive(P, om, fx, r) }));

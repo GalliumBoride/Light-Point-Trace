@@ -270,6 +270,8 @@
         <label class="switch"><input type="checkbox" id="ckMc"><span class="sw"></span><span data-l2="layers.mc2" data-l3="layers.mc3">MC 点云填充</span> <button class="qmark" data-term="mc" aria-label="MC">?</button></label>
         <label class="switch"><input type="checkbox" id="ckLines"><span class="sw"></span><span data-l2="layers.lines2" data-l3="layers.lines3">按顺序连线</span></label>
         <label class="switch no3d"><input type="checkbox" id="ckDots"><span class="sw"></span><span data-i18n="layers.dots" data-i18n-title="layers.dotsTitle" title="边界、焦散线上一个个算出来的点 (线就是把它们连起来的). 默认只画线; 关掉连线时点照样画">线上的采样点</span></label>
+        <label class="switch no3d"><input type="checkbox" id="ckMinDev"><span class="sw"></span><span data-i18n="layers.minDev" data-i18n-title="layers.minDevTitle" title="弧上离太阳最近的点 (绿色准星) 及末端点表里的这几行">最小偏向点</span></label>
+        <label class="switch no3d"><input type="checkbox" id="ckKappa"><span class="sw"></span><span data-i18n="layers.kappa" data-i18n-title="layers.kappaTitle" title="按测地曲率给线上色">凹凸度着色 (κg)</span></label>
         <label class="switch no3d"><input type="checkbox" id="ckMdCircle"><span class="sw"></span><span data-i18n="layers.mdCircle" data-i18n-title="layers.mdCircleTitle" title="以太阳为心、过最小偏向点的虚线圆 (天空视图; 末端点打开时)">最小偏向圆</span></label>
         <label class="switch no3d"><input type="checkbox" id="ckSym"><span class="sw"></span><span data-i18n="layers.sym">左右镜像补全</span></label>
         <label class="switch only3d"><input type="checkbox" id="ckDrops"><span class="sw"></span><span data-i18n="layers.drops">折痕到地面的竖直线</span></label>
@@ -400,6 +402,12 @@
       <div class="curves" id="curves"></div>
       <label class="switch hl-full" id="hlFullRow"><input type="checkbox" id="ckHlFull"><span class="sw"></span><span data-i18n="curves.full">高亮时也画光路不成立处的延伸 (淡色)</span></label>
       <p class="foot" id="curveFoot" data-i18n="curves.foot">勾选一条线: 画出它、标出根点, 并用同色淡点铺出它的满足侧. 上面的开关决定画整条曲线, 还是只画光路成立的部分.</p>
+    </section>
+
+    <section class="card" id="kappaCard" hidden>
+      <header><h3 data-i18n="kap.title">凹凸度 κg</h3><button class="qmark" data-term="kg" data-i18n-aria="kap.title" aria-label="凹凸度">?</button><span class="aside" data-i18n="kap.aside">凸向 / 凹向太阳</span></header>
+      <div class="kappa" id="kappaBody"></div>
+      <p class="foot" data-i18n="kap.foot">κg: 弧在天球上的测地曲率.</p>
     </section>
 
     <section class="card">

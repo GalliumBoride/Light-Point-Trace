@@ -75,7 +75,7 @@ export function minDev2D(P, om, fx, fams, lines, eps = []) {
       const n = par.length / 2, d = new Float64Array(n);
       for (let i = 0; i < n; i++) d[i] = sky[4 * i + 3] > 0.5 ? devOf([sky[4 * i], sky[4 * i + 1], sky[4 * i + 2]]) : NaN;
       for (let i = 1; i + 1 < n; i++) {
-        if (!(d[i] <= d[i - 1] && d[i] < d[i + 1])) continue;
+        if (!(d[i - 1] - d[i] > 1e-12 && d[i + 1] - d[i] > 1e-12)) continue;   // 真下凹; 像整段压成一点时 δ 只剩舍入噪声, 不算
         // 沿折线 i−1 → i → i+1 (参数 t ∈ [−1, 1]) 黄金分割, 每一点投回 F = 0
         const at = t => {
           const j = t < 0 ? i - 1 : i + 1, s = Math.abs(t);
@@ -114,7 +114,7 @@ export function minDev1D(P, om, fx, spec, eps = [], N = 7200) {
   if (!(spread > 1e-10)) return [];
   for (let i = per ? 0 : 1; i < (per ? N : N); i++) {
     const a = d[idx(i - 1)], b = d[idx(i)], c = d[idx(i + 1)];
-    if (!(b <= a && b < c)) continue;
+    if (!(a - b > 1e-12 && c - b > 1e-12)) continue;
     const [s, dv] = golden(s => { const p = spec.pick(s); return p ? devOf(skyD(P, om, fx, p[0], p[1])) : Infinity; }, S(i - 1), S(i + 1));
     const p = Number.isFinite(dv) ? spec.pick(s) : null;
     if (!p) continue;

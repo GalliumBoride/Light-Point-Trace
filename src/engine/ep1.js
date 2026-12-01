@@ -145,7 +145,7 @@ export function endpoints1D(P, om, fx, spec, N = 7200) {
     } else if (spec.periodic && runs.length === 1 && runs[0].length === N + 1) runs[0] = [...runs[0].slice(0, -1), ...runs[0].slice(0, -1).map(i => i + N), N + N];
   }
   const at = i => pts[i % N] || pts[i];
-  const polys = [];
+  const polys = [], polysS = [];
 
   for (const run of runs) {
     const Ds = run.map(i => Dof(at(i)));
@@ -153,26 +153,26 @@ export function endpoints1D(P, om, fx, spec, N = 7200) {
       // 样本号 → 末端点表的键 (首尾相接的段里, 第二圈的样本号要减 N)
       const key = idx => (spec.periodic && idx >= N ? idx - N : idx);
       // 末端点附近 D ∝ √(到末端的距离): 最后 K 个等距间隔换成按平方分布的 M 个点 (D 上大致等距)
-      const poly = [], M = 64, i0 = key(run[0]), i1 = key(run[run.length - 1]);
+      const poly = [], polyS = [], M = 64, i0 = key(run[0]), i1 = key(run[run.length - 1]);   // polyS: 每点的参数 s (凹凸度 κ 要用; 精确末端点记 NaN)
       const E0 = endBefore.get(i0), E1 = endAfter.get(i1);
       const DsUse = run.length > N + 1 ? Ds.slice(0, N + 1) : Ds, idx = run.slice(0, DsUse.length);
       const K = Math.min(24, Math.floor((DsUse.length - 1) / 2));
       let lo = 0, hi = DsUse.length - 1;
       if (E0) {
         const sB = S(idx[K]);
-        poly.push(E0.D);
-        for (let k = 1; k < M; k++) { const p = spec.pick(E0.s + (sB - E0.s) * (k / M) ** 2); if (p) poly.push(Dof(p)); }
+        poly.push(E0.D); polyS.push(NaN);
+        for (let k = 1; k < M; k++) { const s = E0.s + (sB - E0.s) * (k / M) ** 2, p = spec.pick(s); if (p) { poly.push(Dof(p)); polyS.push(s); } }
         lo = K;
       }
       if (E1) hi = DsUse.length - 1 - K;
-      for (let k = lo; k <= hi; k++) poly.push(DsUse[k]);
+      for (let k = lo; k <= hi; k++) { poly.push(DsUse[k]); polyS.push(S(idx[k])); }
       if (E1) {
         // 首尾相接的段 (跨过 s1 → s0 接缝) 末端点在第二圈: 它的 s 要加一个周期, 与 sA (第二圈的样本) 同一圈, 否则加密点会扫过整条弧
         const sA = S(idx[hi]), sE = E1.s + (spec.periodic && idx[idx.length - 1] >= N ? spec.s1 - spec.s0 : 0);
-        for (let k = M - 1; k >= 1; k--) { const p = spec.pick(sE - (sE - sA) * (k / M) ** 2); if (p) poly.push(Dof(p)); }
-        poly.push(E1.D);
+        for (let k = M - 1; k >= 1; k--) { const s = sE - (sE - sA) * (k / M) ** 2, p = spec.pick(s); if (p) { poly.push(Dof(p)); polyS.push(s); } }
+        poly.push(E1.D); polyS.push(NaN);
       }
-      polys.push(Float32Array.from(poly.flat()));
+      polys.push(Float32Array.from(poly.flat())); polysS.push(Float64Array.from(polyS));
     }
     // 整条压成一点: 汇聚点
     let spread = 0;
@@ -215,7 +215,7 @@ export function endpoints1D(P, om, fx, spec, N = 7200) {
   }
 
   // ---- 天上同一点的合并 (如幻日弧两头都落在同一处)
-  const done = m => { m.runs = polys; return m; };
+  const done = m => { m.runs = polys; m.runsS = polysS; return m; };
   const merged = [];
   const rank = { focus: 0, turn: 1, cusp: 2, aper: 3, end: 4 };
   for (const r of out) {

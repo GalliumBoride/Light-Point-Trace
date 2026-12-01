@@ -248,6 +248,15 @@ input[type="range"] { flex: 1; min-width: 50px; height: 18px; margin: 0; accent-
 .dgrid .btn { grid-column: span 2; }
 .opt.off .dgrid { opacity: .5; }
 .opt-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+/* 凹凸度卡片 */
+.kappa { display: flex; flex-direction: column; gap: 8px; }
+.kap-row { display: grid; grid-template-columns: 14px 1fr; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.kap-row .swt { width: 14px; height: 3px; border-radius: 2px; align-self: center; }
+.kap-row .t { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 12.5px; }
+.kap-row .d { grid-column: 2; font: 11.5px var(--mono); color: var(--ink-2); }
+.kap-cls { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
+.kap-cave, .kap-mostlyCave { color: #c0392b; background: rgba(214, 60, 60, .1); }
+.kap-vex, .kap-mostlyVex { color: #2b5fc0; background: rgba(60, 100, 214, .1); }
 .real-cry { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .real-cry canvas { width: 100%; height: 150px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line); touch-action: none; cursor: grab; display: block; }
 .real-cry span { font-size: 11px; color: var(--ink-3); }

@@ -10,6 +10,7 @@ import { apexDegFromMiller, millerFromApexDeg, setSun, setIndex, axesMeta, isPyr
 import { apSupports } from '../engine/aperture.js';
 import { term, famInfo, skyName, epLabel, EP_KINDS } from './terms.js';
 import { classifyPath, classifyExternal } from '../engine/classify.js';
+import { kappaStats } from '../engine/kappa.js';
 import { createTour } from './tour.js';
 import { PRESETS } from './presets.js';
 import { initGlossary } from './glossary.js';
@@ -39,6 +40,8 @@ const DEFAULTS = {
   kz: 1.6, liftRef: 'auto', drops: true, lang: '', langPicked: false, tourSeen: false, zenHalf: false, hlFull: true, liftBase: 'flat', nIce: 1.31, cryPyr: false,
   iso: false, isoW: 'fresnel', isoLv: '', oriTorus: false,
   mdCircle: true,                                 // 最小偏向圆 (以太阳为心、过最小偏向点的虚线圆)
+  mdShow: true,                                   // 最小偏向点 (准星、圆、末端点表里那几行)
+  kappa: false,                                   // 凹凸度着色: 线按测地曲率 κg 上色
   sunR: 0,                                        // 太阳视半径° (0 = 点太阳; > 0 时边界画成半影带, 见 engine/sunsize.js)
   range: false, fixed2: 75,                       // 三自由度: 第三个角放开到 [fixed, fixed2] (板晶: 摆幅 0–fixed2)
   ruled: false, ruledSel: [],                     // 天球视图的直纹曲面; 2DOF 时画哪些边界 (族键)
@@ -394,10 +397,14 @@ pool.onMessage = m => {
   switch (m.type) {
     case 'sky': Object.assign(pr, { sky: m.sky, mc: m.mc, traceMs: m.ms }); break;
     case 'ori': Object.assign(pr, { ori: m.ori, oriMs: m.ms }); break;
-    case 'eps': pr.eps = [...m.eps, ...(pr.md || [])]; pr.epsMs = m.ms; pr.arcs1 = m.arcs && m.arcs.length ? m.arcs : null; break;   // arcs: 一自由度 / 降成一条线的弧, 画到精确末端点
+    case 'eps': pr.eps0 = m.eps; pr.eps = mergeEps(pr); pr.epsMs = m.ms; pr.arcs1 = m.arcs && m.arcs.length ? m.arcs : null; break;   // arcs: 一自由度 / 降成一条线的弧, 画到精确末端点
     case 'mindev':                                 // 最小偏向点: 并进末端点表 (表、悬停、定位、各视图的符号都现成)
       pr.md = m.md.map(r => ({ ...r, alive: true })); pr.mdMs = m.ms;
-      pr.eps = [...(pr.eps || []).filter(r => r.kind !== 'mindev'), ...pr.md]; break;
+      if (!pr.eps0) pr.eps0 = (pr.eps || []).filter(r => r.kind !== 'mindev');
+      pr.eps = mergeEps(pr); break;
+    case 'kappa':                                  // 凹凸度 κg: 二自由度按族、逐条折线; 一自由度 / 降成一条线按画线用的折线
+      pr.kapLines = m.lines ? new Map(m.lines.map(k => [k.name, k.ks])) : null;
+      pr.kapArcs = m.arcs && m.arcs.length ? m.arcs : null; pr.kapMs = m.ms; break;
     case 'lines': pr.lines = new Map(m.lines.map(l => [l.name, l])); pr.linesMs = m.ms; break;
     case 'band': pr.band = m.band; pr.bandMs = m.ms; break;            // 有限太阳的半影带 (连线之后才到)
     case 'slice': {                                // 三自由度: 区间一端的 2DOF 取向平面 (取向空间的顶/底面)
@@ -488,7 +495,7 @@ function viewState(chrome) {
     view: S.view, lens: S.lens, az: S.az, el: S.el, fov: S.fov, xw: S.xw, yw: S.yw, xc: S.xc, yc: S.yc,
     mc: S.mc, arcs: S.arcs, lines: S.lines, endpoints: S.endpoints, sym: S.sym, dots: S.dots,
     lineW: S.lineW, mcSize: S.mcSize, dragging, checked: S.checked, probe: S.view === 1 ? S.probe : null,
-    hoverEp: S.hoverEp, mdCircle: S.mdCircle, chrome, title, famTitle, skyTitle, drops: S.drops, hlFull: S.hlFull, iso: S.iso && S.view !== 1 && S.view !== 2,
+    hoverEp: S.hoverEp, mdCircle: S.mdCircle, mdShow: S.mdShow, kappa: S.kappa, chrome, title, famTitle, skyTitle, drops: S.drops, hlFull: S.hlFull, iso: S.iso && S.view !== 1 && S.view !== 2,
     famKey: (pr, name) => (R && R.paths.length > 1 ? pr.name + '·' + name : name),
     ruled: ruledOn(), ruledSel: new Set(S.ruledSel), ruledA: S.ruledA, ruledShow: S.ruledShow,
     ruledHide: R ? R.ruledHide : null, ruledHover: R ? R.ruledHover : null,
@@ -856,8 +863,46 @@ function d3EpLabel(r, pr) {
   return [...new Set(parts)].join(' ∩ ') || '—';
 }
 
+/** 末端点表 = 引擎的末端点 + (打开时) 最小偏向点 */
+function mergeEps(pr) { return [...(pr.eps0 || []), ...(S.mdShow ? (pr.md || []) : [])]; }
+
+/** 凹凸度卡片: 每条线 (二自由度按族, 一自由度整条弧) 的分类、κ 范围、凹向太阳的比例; 一自由度另给 ∫κ ds */
+function renderKappa() {
+  const card = $('kappaCard'), box = $('kappaBody');
+  box.textContent = '';
+  const T = R, P = T && T.params;
+  if (!T || P.dof3) { card.hidden = true; return; }
+  const th = theme(), multi = T.paths.length > 1, rows = [];
+  T.paths.forEach((pr, k) => {
+    if (pr.ori && pr.lines && pr.kapLines)
+      pr.ori.fams.forEach((fm, fi) => {
+        const ks = pr.kapLines.get(fm.name), fl = pr.lines.get(fm.name);
+        if (!ks || !fl) return;
+        const st = kappaStats(fl.sky, ks, 4);
+        if (st) rows.push({ name: (multi ? pr.name + ' · ' : '') + famInfo(fm, pr.faces, P.partial).title, col: multi ? th.pathcol[k % 6] : th.palette[fi % th.palette.length], st, oneD: false });
+      });
+    if (pr.arcs1 && pr.kapArcs) {
+      const st = kappaStats(pr.arcs1, pr.kapArcs, 3);
+      if (st) rows.push({ name: (multi ? pr.name + ' · ' : '') + tr('kap.arc'), col: multi ? th.pathcol[k % 6] : th.palette[0], st, oneD: true });
+    }
+  });
+  card.hidden = !rows.length;
+  const f2 = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+  for (const r of rows) {
+    const row = el('div', 'kap-row');
+    const sw = el('span', 'swt'); sw.style.background = css(r.col);
+    const t = el('div', 't');
+    t.append(el('b', '', r.name), el('span', 'kap-cls kap-' + r.st.cls, tr('kap.cls.' + r.st.cls)));
+    const d = el('div', 'd', tr('kap.range', { lo: f2(r.st.lo), hi: f2(r.st.hi) }) + ' · ' + tr('kap.cave', { p: r.st.cavePct.toFixed(0) })
+      + (r.oneD ? ' · ' + tr('kap.int', { v: f2(r.st.integ * 180 / Math.PI).replace(/\.(\d)\d$/, '.$1') }) : ''));
+    row.append(sw, t, d);
+    box.append(row);
+  }
+}
+
 function renderRead() {
   renderCurves();
+  renderKappa();
   renderEndpoints();
   renderStats();
   $('intro').hidden = !!S.introDone;
@@ -1056,6 +1101,8 @@ function renderStats() {
       add(tr('stats.lines'), ms(pr.linesMs));
     }
     if (pr.bandMs !== undefined) add(tr('stats.band'), ms(pr.bandMs));
+    if (pr.mdMs !== undefined) add(tr('stats.md'), ms(pr.mdMs));
+    if (pr.kapMs !== undefined) add(tr('stats.kap'), ms(pr.kapMs));
     add(tr('stats.total'), ms(pr.totalMs));
     if (pr.error) g.append(el('span', 'err', pr.error.split('\n')[0]));
     maxMs = Math.max(maxMs, pr.totalMs || 0);
@@ -1555,9 +1602,13 @@ function initControls() {
   syncChip();
   chip.addEventListener('click', () => { S.endpoints = !S.endpoints; syncChip(); requestRender(); save(); });
   $('btnLayers').addEventListener('click', e => { e.stopPropagation(); togglePop('layersPop', 'btnLayers'); });
-  for (const [id, key] of [['ckArcs', 'arcs'], ['ckMc', 'mc'], ['ckLines', 'lines'], ['ckDots', 'dots'], ['ckSym', 'sym'], ['ckMdCircle', 'mdCircle']]) {
+  for (const [id, key] of [['ckArcs', 'arcs'], ['ckMc', 'mc'], ['ckLines', 'lines'], ['ckDots', 'dots'], ['ckSym', 'sym'], ['ckMdCircle', 'mdCircle'], ['ckMinDev', 'mdShow'], ['ckKappa', 'kappa']]) {
     $(id).checked = S[key];
-    $(id).addEventListener('change', () => { S[key] = $(id).checked; requestRender(); if (key === 'sym') renderCurves(); save(); });
+    $(id).addEventListener('change', () => {
+      S[key] = $(id).checked;
+      if (key === 'mdShow') { S.hoverEp = null; for (const T of [R, Rnext]) if (T) for (const pr of T.paths) if (pr.eps0) pr.eps = mergeEps(pr); renderEndpoints(); }
+      requestRender(); if (key === 'sym') renderCurves(); save();
+    });
   }
   for (const [id, out, key] of [['slLineW', 'outLineW', 'lineW'], ['slMcSize', 'outMcSize', 'mcSize']]) {
     $(id).value = S[key]; $(out).textContent = S[key];

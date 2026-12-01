@@ -24,6 +24,12 @@ export const PLOT_THEMES = {
 
 /** 等光强线各级的颜色 (由暗到亮的级别依次取; 避开边界的红/蓝和焦散的橙) */
 export const ISO_COL = [[106, 61, 154], [27, 158, 119], [177, 89, 40], [231, 41, 138], [60, 60, 60], [102, 166, 30]];
+/** 凹凸度色: −3 蓝 (背着太阳弯) … 0 暗紫 … +3 红 (弯向太阳), 同 C# KgAnalysisForm.KappaColor */
+export function kappaColor(v) {
+  const t = Math.max(0, Math.min(1, (v + 3) / 6));
+  return `rgb(${Math.round(255 * t)},${Math.round(80 * (1 - Math.abs(t - 0.5) * 2))},${Math.round(255 * (1 - t))})`;
+}
+
 /** xyz 连排 → 画线用的 xyz + 成立标记 (全部成立) */
 const toFlat4 = a => { const n = a.length / 3, f = new Float32Array(4 * n); for (let i = 0; i < n; i++) { f[4 * i] = a[3 * i]; f[4 * i + 1] = a[3 * i + 1]; f[4 * i + 2] = a[3 * i + 2]; f[4 * i + 3] = 1; } return f; };
 
@@ -230,7 +236,8 @@ export class Renderer {
       if (V.lines) this.drawFamilyLines();
       if (V.iso) this.drawIso();
       this.drawSkyDecor();
-      if (V.endpoints && V.mdCircle) this.drawMinDevCircles();
+      if (V.endpoints && V.mdCircle && V.mdShow) this.drawMinDevCircles();
+      if (V.kappa && V.lines) this.drawKappaLegend();
       this.drawEndpointsSky();
     } else {
       if (V.lines) this.drawOriLines();
@@ -321,15 +328,18 @@ export class Renderer {
           const full = V.checked.has(this.famLabel(pr, fm));
           if (!full && !V.arcs) return;
           const fl = pr.lines.get(fm.name); if (!fl) return;
-          this.drawLineSet(fl.sky, multi ? this.pcol(k) : this.pal(fi), full && V.hlFull);
+          const ks = V.kappa && pr.kapLines && pr.kapLines.get(fm.name);
+          if (ks) this.drawLineSetK(fl.sky, ks); else this.drawLineSet(fl.sky, multi ? this.pcol(k) : this.pal(fi), full && V.hlFull);
         });
         // 降成一条线的二自由度光路: 那条线本身 (焦散的颜色)
         if (pr.arcs1 && V.arcs) {
           const fj = pr.ori.fams.findIndex(f => f.kind === 6);
-          this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(fj < 0 ? 0 : fj), true);
+          if (V.kappa && pr.kapArcs) this.drawLineSetK(pr.arcs1.map(toFlat4), pr.kapArcs);
+          else this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(fj < 0 ? 0 : fj), true);
         }
       } else if (pr.arcs1 && V.arcs) {                 // 一自由度: 按参数顺序、画到精确末端点的折线 (ep1.js)
-        this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(0), true);
+        if (V.kappa && pr.kapArcs) this.drawLineSetK(pr.arcs1.map(toFlat4), pr.kapArcs);
+        else this.drawLineSet(pr.arcs1.map(toFlat4), multi ? this.pcol(k) : this.pal(0), true);
       } else if (pr.sky && V.arcs) {
         pr.sky.forEach((s, fi) => {
           const col = multi ? this.pcol(k) : this.pal(fi);
@@ -459,6 +469,62 @@ export class Renderer {
     if (full) { ctx.strokeStyle = css(col, 0.32); ctx.lineWidth = Math.max(1, V.lineW * 0.6); ctx.stroke(noPath); }
     ctx.strokeStyle = css(col); ctx.lineWidth = V.lineW; ctx.stroke(okPath);
     ctx.fillStyle = css(col); ctx.fill(dotPath);
+  }
+
+  /**
+   * 凹凸度着色 (同 C# KgAnalysisForm): 每段按两端 κ_solar 的平均上色, −3 (蓝, 背着太阳弯) … +3 (红, 弯向太阳), 算不出 κ 的段画灰;
+   * κ 变号处 (拐点) 画黄色菱形. 只画光路成立的段.
+   */
+  drawLineSetK(lines, ksList) {
+    const V = this.V, p = this.proj, ctx = this.ctx, NB = 24;
+    const bins = Array.from({ length: NB }, () => new Path2D()), gray = new Path2D(), zeros = [];
+    for (let mirror = 0; mirror < (V.sym ? 2 : 1); mirror++) {
+      const ySign = mirror === 0 ? 1 : -1;
+      lines.forEach((flat, li) => {
+        const ks = ksList[li]; if (!ks) return;
+        const n = flat.length / 4;
+        let hasPrev = false, prevOk = false, px = 0, py = 0, pX = 0, pY = 0, pZ = 0;
+        for (let i = 0; i < n; i++) {
+          const X = flat[4 * i], Y = ySign * flat[4 * i + 1], Z = flat[4 * i + 2];
+          const ok = p.project(X, Y, Z), sx = p.x, sy = p.y, valid = flat[4 * i + 3] > 0.5;
+          if (ok && hasPrev && valid && prevOk && p.connect(pX, pY, pZ, X, Y, Z)) {
+            const a = ks[i - 1], b = ks[i];
+            if (Number.isFinite(a) && Number.isFinite(b)) {
+              const k = Math.max(0, Math.min(NB - 1, Math.floor(((a + b) / 2 + 3) / 6 * NB)));
+              bins[k].moveTo(px, py); bins[k].lineTo(sx, sy);
+              if (a * b < 0) { const f = Math.abs(a) / (Math.abs(a) + Math.abs(b)); zeros.push([px + f * (sx - px), py + f * (sy - py)]); }
+            } else { gray.moveTo(px, py); gray.lineTo(sx, sy); }
+          }
+          hasPrev = ok; px = sx; py = sy; prevOk = valid; pX = X; pY = Y; pZ = Z;
+        }
+      });
+    }
+    ctx.lineCap = 'round'; ctx.lineWidth = V.lineW;
+    ctx.strokeStyle = 'rgba(140, 140, 150, 0.55)'; ctx.stroke(gray);
+    bins.forEach((path, k) => { ctx.strokeStyle = kappaColor(-3 + 6 * (k + 0.5) / NB); ctx.stroke(path); });
+    for (const [x, y] of zeros) {
+      ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 4, y); ctx.closePath();
+      ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#7a6200'; ctx.stroke();
+    }
+  }
+
+  /** 凹凸度色标 (左下) */
+  drawKappaLegend() {
+    const R = this.R, V = this.V, ctx = this.ctx, T = this.T;
+    if (!R || !R.paths.some(pr => pr.kapLines || pr.kapArcs)) return;
+    const w = 150, h = 8, x = 16, y = V.H - 96;
+    ctx.save();
+    ctx.fillStyle = css(T.bg, 0.85); ctx.fillRect(x - 8, y - 22, w + 16, h + 40);
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    for (let k = 0; k <= 12; k++) g.addColorStop(k / 12, kappaColor(-3 + 6 * k / 12));
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = T.ink; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
+    ctx.fillText('κg', x, y - 4);
+    ctx.textBaseline = 'top'; ctx.font = `10px ${FONT}`;
+    ctx.textAlign = 'left'; ctx.fillText('−3 ' + t('kap.legVex'), x, y + h + 3);
+    ctx.textAlign = 'right'; ctx.fillText(t('kap.legCave') + ' +3', x + w, y + h + 3);
+    ctx.textAlign = 'center'; ctx.fillText('0', x + w / 2, y + h + 3);
+    ctx.restore();
   }
 
   drawCircle3D(gen, stroke, width, dash) {
