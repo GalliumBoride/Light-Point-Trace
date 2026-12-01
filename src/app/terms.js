@@ -12,7 +12,7 @@ export const TERM_GROUP = {
   oriplane: 'ori', refine: 'ori', lift3d: 'ori', dof3: 'ori', space3: 'ori', lift3d3: 'ori', arc3: 'fence',
   valid: 'fence', fence: 'fence', entry: 'fence', seam: 'fence', tir: 'fence', exit: 'fence', aperture: 'fence',
   side: 'fence', formal: 'fence', caustic: 'fence', reach: 'fence',
-  endpoints: 'ep', ep_end: 'ep', ep_turn: 'ep', ep_cusp: 'ep', ep_focus: 'ep', ep_cross: 'ep', ep_aper: 'ep', ep_tan: 'ep', ep_corner: 'ep', ep_hidden: 'ep',
+  endpoints: 'ep', ep_end: 'ep', ep_turn: 'ep', ep_cusp: 'ep', ep_focus: 'ep', ep_mindev: 'ep', ep_cross: 'ep', ep_aper: 'ep', ep_tan: 'ep', ep_corner: 'ep', ep_hidden: 'ep',
   arcname: 'basic',
   partial: 'other', realcrystal: 'other', sunsize: 'other', apex: 'other', chain: 'other', n: 'other',
 };
@@ -100,6 +100,7 @@ export function epLabel(label, partial) {
 
 /** 末端点类型 (名称随语言变) */
 export const EP_KINDS = [
+  { kind: 'mindev', glyph: '⌖', key: 'epk.mindev', term: 'ep_mindev' },   // 最小偏向点: 弧上离太阳最近的点
   { kind: 'end', glyph: '●', key: 'epk.end', term: 'ep_end' },
   { kind: 'turn', glyph: '▲', key: 'epk.turn', term: 'ep_turn' },
   { kind: 'cusp', glyph: '✱', key: 'epk.cusp', term: 'ep_cusp' },

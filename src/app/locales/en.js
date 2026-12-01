@@ -238,6 +238,8 @@ export default {
     'layers.lines3': 'Boundaries & caustic lines',
     'layers.dots': 'Sample points on the lines',
     'layers.dotsTitle': 'The individual computed points along boundaries and caustics (the lines join them). Off by default, lines only; with lines off the points are always shown',
+    'layers.mdCircle': 'Minimum-deviation circle',
+    'layers.mdCircleTitle': 'Dashed circle around the Sun through the minimum-deviation point (Sky view; with Endpoints on)',
     'layers.sym': 'Mirror fill-in (left/right)',
     'layers.drops': 'Vertical lines from crease to ground',
     'layers.lineW': 'Line width',
@@ -481,6 +483,15 @@ export default {
     'epk.turn': 'Turn',
     'epk.cusp': 'Cusp',
     'epk.focus': 'Focus',
+    'epk.mindev': 'Min deviation',
+    'md.row': 'δ = {d}°, {where}',
+    'md.at.caustic': 'on the caustic (the bright edge touches a circle around the Sun)',
+    'md.at.boundary': 'on a boundary',
+    'md.at.corner': 'at a corner of two boundaries',
+    'md.at.interior': 'mid-arc',
+    'md.at.turn': 'where the arc turns back',
+    'md.at.end': 'at an end of the arc',
+    'md.global': ' — the closest point of this light path',
     'epk.cross': 'Crossing',
     'epk.aper': 'Aperture end',
 
@@ -844,6 +855,15 @@ export default {
     ep_cusp: {
       name: '✱ Cusp',
       short: 'On the orientation plane the caustic is a smooth line, but its image in the sky stops here and turns back, so the arc comes to a sharp point in the sky.',
+    },
+    ep_mindev: {
+      name: 'Minimum-deviation point',
+      short: 'The point of an arc closest to the Sun: where the deviation δ (the angle between the Sun and the outgoing light) is locally smallest over the orientations where the light path works. The Sky view marks it with a green reticle and draws a dashed circle around the Sun through it (the minimum-deviation circle).',
+      body: [
+        'If crystals could take any orientation, this would be the classical minimum deviation (a 60° prism gives the 22° halo, 21.84° for ice). With orientations restricted the arc usually stays further out: Plate sundogs come no closer than 23.07° at a 20° Sun (24.58° in azimuth), while Column tangent arcs touch the 22° halo exactly at 21.84°.',
+        'The closest point can only be in three places: on a caustic (the bright edge touching a circle around the Sun), on a boundary (with the region on the far side from the Sun), or at a corner of two boundaries. The program follows every working boundary line and caustic, finds local minima of the deviation (refined by golden-section search along the line), then checks two small rings around the point in the orientation plane: no nearby working orientation may come closer to the Sun. One-angle arcs are searched along the turning angle.',
+        'A light path can have several minimum-deviation points (one on each tangent arc, for example); the closest one is marked as the closest point of the light path, and the minimum-deviation circle goes through it.',
+      ],
     },
     ep_focus: {
       name: '◎ Focus',

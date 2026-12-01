@@ -230,6 +230,7 @@ export class Renderer {
       if (V.lines) this.drawFamilyLines();
       if (V.iso) this.drawIso();
       this.drawSkyDecor();
+      if (V.endpoints && V.mdCircle) this.drawMinDevCircles();
       this.drawEndpointsSky();
     } else {
       if (V.lines) this.drawOriLines();
@@ -524,6 +525,34 @@ export class Renderer {
     this.drawMark(A3, 'sun');
     this.drawMark([-A3[0], 0, A3[2]], 'star');
     this.drawMark([0, 0, 1], 'plus');
+  }
+
+  /** 最小偏向圆: 以太阳为心、过每条光路最小偏向点的虚线圆, 标上角度 (δ≈0 即太阳本身时不画) */
+  drawMinDevCircles() {
+    const R = this.R, ctx = this.ctx, p = this.proj, A3 = LP.A3, multi = this.multi;
+    if (!R) return;
+    const b1 = [0, 1, 0], b2 = [-A3[2], 0, A3[0]];
+    R.paths.forEach((pr, k) => {
+      const g = pr.md && pr.md.find(r => r.global);
+      if (!g || !(g.d > 0.05)) return;
+      const r = g.d * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      const at = t => [0, 1, 2].map(i => c * A3[i] + s * (Math.cos(t) * b1[i] + Math.sin(t) * b2[i]));
+      const col = multi ? css(this.pcol(k), 0.85) : 'rgba(26, 163, 74, 0.85)';
+      this.drawCircle3D(at, col, 1.3, [6, 4]);
+      // 标签: 放在离最小偏向点最远的那一侧 (不挡住那个点), 屏幕内
+      const tg = Math.atan2(g.D[0] * b2[0] + g.D[1] * b2[1] + g.D[2] * b2[2] - 0, g.D[0] * b1[0] + g.D[1] * b1[1] + g.D[2] * b1[2]);
+      for (const dt of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
+        const q = at(tg + dt);
+        if (!p.project(q[0], q[1], q[2]) || p.x < 40 || p.x > this.V.W - 40 || p.y < 20 || p.y > this.V.H - 20) continue;
+        const txt = 'δmin ' + g.d.toFixed(2) + '°';
+        ctx.save();
+        ctx.font = `600 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = css(this.T.bg, 0.92); ctx.strokeText(txt, p.x, p.y);
+        ctx.fillStyle = multi ? css(this.pcol(k)) : '#1aa34a'; ctx.fillText(txt, p.x, p.y);
+        ctx.restore();
+        break;
+      }
+    });
   }
 
   drawTitle(s) {
@@ -877,6 +906,13 @@ export function drawEpGlyphOn(ctx, sx, sy, kind, rim) {
   } else if (kind === 'corner') {                    // 三自由度: 两段边相交
     ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 6, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 6, sy); ctx.closePath();
     ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#e07b00'; ctx.stroke();
+  } else if (kind === 'mindev') {                    // 最小偏向点: 绿色准星
+    ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(26, 163, 74, 0.16)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1aa34a'; ctx.stroke();
+    ctx.beginPath();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(sx + 5.5 * dx, sy + 5.5 * dy); ctx.lineTo(sx + 9 * dx, sy + 9 * dy); }
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, sy, 1.8, 0, 2 * Math.PI); ctx.fillStyle = '#1aa34a'; ctx.fill();
   } else if (kind === 'aper') {
     ctx.beginPath(); ctx.moveTo(sx, sy - 6.2); ctx.lineTo(sx + 6.2, sy); ctx.lineTo(sx, sy + 6.2); ctx.lineTo(sx - 6.2, sy); ctx.closePath();
     ctx.fillStyle = '#ff6a33'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = rim; ctx.stroke();

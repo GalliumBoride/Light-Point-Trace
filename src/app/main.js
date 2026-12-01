@@ -38,6 +38,7 @@ const DEFAULTS = {
   lineW: 2, mcSize: 1, checked: [], introDone: false, tab: 'setup', moreOpen: false,
   kz: 1.6, liftRef: 'auto', drops: true, lang: '', langPicked: false, tourSeen: false, zenHalf: false, hlFull: true, liftBase: 'flat', nIce: 1.31, cryPyr: false,
   iso: false, isoW: 'fresnel', isoLv: '', oriTorus: false,
+  mdCircle: true,                                 // 最小偏向圆 (以太阳为心、过最小偏向点的虚线圆)
   sunR: 0,                                        // 太阳视半径° (0 = 点太阳; > 0 时边界画成半影带, 见 engine/sunsize.js)
   range: false, fixed2: 75,                       // 三自由度: 第三个角放开到 [fixed, fixed2] (板晶: 摆幅 0–fixed2)
   ruled: false, ruledSel: [],                     // 天球视图的直纹曲面; 2DOF 时画哪些边界 (族键)
@@ -393,7 +394,10 @@ pool.onMessage = m => {
   switch (m.type) {
     case 'sky': Object.assign(pr, { sky: m.sky, mc: m.mc, traceMs: m.ms }); break;
     case 'ori': Object.assign(pr, { ori: m.ori, oriMs: m.ms }); break;
-    case 'eps': pr.eps = m.eps; pr.epsMs = m.ms; pr.arcs1 = m.arcs && m.arcs.length ? m.arcs : null; break;   // arcs: 一自由度 / 降成一条线的弧, 画到精确末端点
+    case 'eps': pr.eps = [...m.eps, ...(pr.md || [])]; pr.epsMs = m.ms; pr.arcs1 = m.arcs && m.arcs.length ? m.arcs : null; break;   // arcs: 一自由度 / 降成一条线的弧, 画到精确末端点
+    case 'mindev':                                 // 最小偏向点: 并进末端点表 (表、悬停、定位、各视图的符号都现成)
+      pr.md = m.md.map(r => ({ ...r, alive: true })); pr.mdMs = m.ms;
+      pr.eps = [...(pr.eps || []).filter(r => r.kind !== 'mindev'), ...pr.md]; break;
     case 'lines': pr.lines = new Map(m.lines.map(l => [l.name, l])); pr.linesMs = m.ms; break;
     case 'band': pr.band = m.band; pr.bandMs = m.ms; break;            // 有限太阳的半影带 (连线之后才到)
     case 'slice': {                                // 三自由度: 区间一端的 2DOF 取向平面 (取向空间的顶/底面)
@@ -484,7 +488,7 @@ function viewState(chrome) {
     view: S.view, lens: S.lens, az: S.az, el: S.el, fov: S.fov, xw: S.xw, yw: S.yw, xc: S.xc, yc: S.yc,
     mc: S.mc, arcs: S.arcs, lines: S.lines, endpoints: S.endpoints, sym: S.sym, dots: S.dots,
     lineW: S.lineW, mcSize: S.mcSize, dragging, checked: S.checked, probe: S.view === 1 ? S.probe : null,
-    hoverEp: S.hoverEp, chrome, title, famTitle, skyTitle, drops: S.drops, hlFull: S.hlFull, iso: S.iso && S.view !== 1 && S.view !== 2,
+    hoverEp: S.hoverEp, mdCircle: S.mdCircle, chrome, title, famTitle, skyTitle, drops: S.drops, hlFull: S.hlFull, iso: S.iso && S.view !== 1 && S.view !== 2,
     famKey: (pr, name) => (R && R.paths.length > 1 ? pr.name + '·' + name : name),
     ruled: ruledOn(), ruledSel: new Set(S.ruledSel), ruledA: S.ruledA, ruledShow: S.ruledShow,
     ruledHide: R ? R.ruledHide : null, ruledHover: R ? R.ruledHover : null,
@@ -841,7 +845,7 @@ function readout3d(h) {
 }
 
 // ============================================================ 右栏: 解读
-const KIND_ORDER = { end: 0, turn: 1, cusp: 2, focus: 3, cross: 4, aper: 5, tan: 6, corner: 7 };
+const KIND_ORDER = { mindev: -1, end: 0, turn: 1, cusp: 2, focus: 3, cross: 4, aper: 5, tan: 6, corner: 7 };
 /** 三自由度末端点: 哪几段边在这里相接 */
 function d3EpLabel(r, pr) {
   const P = R ? R.params : {};
@@ -964,7 +968,7 @@ function renderEndpoints() {
     const cnt = rows.filter(x => x.r.kind === K.kind).length;
     if (cnt === 0 && ((K.kind === 'cross' && !T.params.partial) || (K.kind === 'aper' && !T.params.real))) continue;
     if (cnt === 0 && ((K.kind === 'tan' || K.kind === 'corner') !== d3)) continue;
-    if (cnt === 0 && K.kind === 'focus') continue;
+    if (cnt === 0 && (K.kind === 'focus' || K.kind === 'mindev')) continue;
     const b = el('button', 'epk' + (cnt ? '' : ' zero'));
     b.dataset.term = K.term;
     b.append(el('span', 'gl gl-' + K.kind, K.glyph), el('span', 'n', String(cnt)), el('span', 'nm', tr(K.key)));
@@ -996,7 +1000,8 @@ function renderEndpoints() {
              el('span', 'v', f3(r.az)), el('span', 'v', f3(r.el)));
     const lbl = el('span', 'lbl');
     if (multi) lbl.append(el('span', 'pn', x.pr.name + '  '));
-    lbl.append(document.createTextNode(tr(K.key) + ': ' + (d3 ? d3EpLabel(r, x.pr) : epLabel(r.label, T.params.partial))));
+    lbl.append(document.createTextNode(tr(K.key) + ': ' + (r.kind === 'mindev' ? tr('md.row', { d: r.d.toFixed(2), where: tr('md.at.' + r.at) }) + (r.global ? tr('md.global') : '')
+      : d3 ? d3EpLabel(r, x.pr) : epLabel(r.label, T.params.partial))));
     b.append(lbl);
     b.title = `${tr(K.key)} — ${term(K.term).short}`;
     b.addEventListener('mouseenter', () => { S.hoverEp = { k: x.k, i: x.i }; requestRender(); });
@@ -1550,7 +1555,7 @@ function initControls() {
   syncChip();
   chip.addEventListener('click', () => { S.endpoints = !S.endpoints; syncChip(); requestRender(); save(); });
   $('btnLayers').addEventListener('click', e => { e.stopPropagation(); togglePop('layersPop', 'btnLayers'); });
-  for (const [id, key] of [['ckArcs', 'arcs'], ['ckMc', 'mc'], ['ckLines', 'lines'], ['ckDots', 'dots'], ['ckSym', 'sym']]) {
+  for (const [id, key] of [['ckArcs', 'arcs'], ['ckMc', 'mc'], ['ckLines', 'lines'], ['ckDots', 'dots'], ['ckSym', 'sym'], ['ckMdCircle', 'mdCircle']]) {
     $(id).checked = S[key];
     $(id).addEventListener('change', () => { S[key] = $(id).checked; requestRender(); if (key === 'sym') renderCurves(); save(); });
   }

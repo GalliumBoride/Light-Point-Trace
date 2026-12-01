@@ -15,7 +15,8 @@ import { mirrorPath } from './engine/mirror.js';
 import { famSpec, analyzeDof3, packDof3, mcDof3, spaceData, liftData } from './engine/dof3.js';
 import { ruled1, ruledPrepare, ruledFamPieces } from './engine/ruled.js';
 import { bands1, bands2 } from './engine/sunsize.js';
-import { endpoints1D, spec1 } from './engine/ep1.js';
+import { endpoints1D, spec1, specCollapsed } from './engine/ep1.js';
+import { minDev1D, minDev2D } from './engine/mindev.js';
 
 let S = null;   // { pr: { P, faces, name, ori, eps }, om, fx, cfg }
 let S3 = null;  // 三自由度: { P, F, A, cfg }
@@ -67,9 +68,14 @@ function runSky(m, P, om, fx) {
   // 一自由度的弧 (板晶 / Parry) 的末端点: 停下、折回、尖点、汇聚点 (ep1.js)
   if (m.modeIdx === 1 || m.modeIdx === 2) {
     const t1 = performance.now();
-    let eps = [], arcs = [];
-    try { const E = endpoints1D(P, om, fx, spec1(P, om, fx, m.modeIdx, m.fixedDeg)); arcs = E.runs || []; eps = E.map(r => ({ ...r, alive: true })); } catch (e) { eps = []; }
+    let eps = [], arcs = [], md = [];
+    const sp = spec1(P, om, fx, m.modeIdx, m.fixedDeg);
+    try { const E = endpoints1D(P, om, fx, sp); arcs = E.runs || []; eps = E.map(r => ({ ...r, alive: true })); } catch (e) { eps = []; }
     post({ type: 'eps', job: m.job, idx: m.idx, eps, arcs, ms: performance.now() - t1 });
+    // 最小偏向点 (mindev.js): 弧上离太阳最近的点
+    const t2 = performance.now();
+    try { md = minDev1D(P, om, fx, sp, eps); } catch (e) { md = []; }
+    post({ type: 'mindev', job: m.job, idx: m.idx, md, ms: performance.now() - t2 });
   }
   // 有限大小的太阳: 一自由度的弧 (板晶 / Parry) 加粗成带
   const sunR = (m.cfg.sunR || 0) * Math.PI / 180;
@@ -86,6 +92,16 @@ function runOri(m, P, om, fx) {
   const { job, idx } = m;
   S = { pr: null, om, fx, cfg: m.cfg, mirror: null };
   S.pr = oriStages(P, om, fx, (type, data, ms) => post({ type, job, idx, ms, ...data }));
+  // 最小偏向点 (mindev.js): 降成一条线时沿那条线一维找, 否则沿各条边界 / 焦散线找再做环检验
+  {
+    const t = performance.now(), pr = S.pr;
+    let md = [];
+    try {
+      if (pr.collapsed) { const sp = specCollapsed(P, om, fx); md = sp ? minDev1D(P, om, fx, sp, pr.eps) : []; }
+      else if (pr.lines) md = minDev2D(P, om, fx, pr.ori.fams, pr.lines, pr.eps);
+    } catch (e) { md = []; }
+    post({ type: 'mindev', job, idx, md, ms: performance.now() - t });
+  }
   // 有限大小的太阳: 每条边界线的半影带 (连线算完以后再算, 不耽误先出图)
   const sunR = (m.cfg.sunR || 0) * Math.PI / 180;
   if (sunR > 0 && S.pr.lines) {
