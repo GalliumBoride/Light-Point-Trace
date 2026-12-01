@@ -19,6 +19,8 @@ import { computeOri, computeEps, computeLines } from './pipeline.js';
 import { zenEdgeSky } from './zenhalf.js';
 import { fisheyeOf } from './lift.js';
 import { isCollapsed } from './collapse.js';
+import { kappaOnLine, kappaArcs } from './kappa.js';
+import { specCollapsed } from './ep1.js';
 
 const TAU = 2 * Math.PI, D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -1028,25 +1030,56 @@ function clipTri(t, out, mode) {
  * 外轮廓 (同一条候选上相连的轮廓段并成一条折线) + 末端点 + 圆弧一览. 天空方向都是单位向量 (世界系).
  * 折线名: 端面 → `端面|${第三个角°}|${族名}`; 圆弧 → `圆弧|${δ°}|${来源}`; c 轴竖直的截断边 → `ζ边界`.
  */
-export function packDof3(A) {
+/**
+ * 外轮廓候选曲线逐点的凹凸度 κ_solar (kappa.js). 端面曲线: 用那个端面的族, 模板投回 F = 0;
+ * 以太阳为心的圆弧: 精确值 +cot 半径; 端面整块压成一条线: 沿会动的那个角; ζ 截断边: 不算 (NaN).
+ */
+function candKappa(P, F, A, c) {
+  const n = c.D.length, out = new Float64Array(n).fill(NaN);
+  if (c.src === 'arc') { out.fill(1 / Math.tan(A.circles[c.ci0].d)); return out; }
+  if (c.src !== 'slice') return out;
+  const sl = A.slices[c.si], z = sl.z;
+  if (c.fam === '端面像') {
+    const sp = specCollapsed(P, F.om, z);
+    if (!sp) return out;
+    const k = sp.dir[0] ? 0 : 1;
+    out.set(kappaArcs(P, F.om, z, sp, [Float64Array.from(c.box.map(b => (b ? b[k] : NaN)))])[0]);
+    return out;
+  }
+  const fm = sl.pr && sl.pr.ori && sl.pr.ori.fams.find(f => f.name === c.fam);
+  if (!fm) return out;
+  const cc = newC3(P);
+  for (let i = 0; i < n; i++) {
+    const b = c.box[i]; if (!b) continue;
+    const r = kappaOnLine(fm, P, F.om, z, b[0], b[1], cc);
+    if (r) out[i] = r.ks;
+  }
+  return out;
+}
+
+/** ctx = { P, F }: 给了就顺便算每条外轮廓线逐点的凹凸度 (lines[i].ks, 与 pts 一一对应) */
+export function packDof3(A, ctx = null) {
   const lines = [];
+  const kc = new Map(), kOf = ci => { if (!kc.has(ci)) kc.set(ci, candKappa(ctx.P, ctx.F, A, A.cands[ci])); return kc.get(ci); };
   const byC = new Map();
   for (const s of A.segs) if (s.outline && s.len > 1e-6) { if (!byC.has(s.ci)) byC.set(s.ci, []); byC.get(s.ci).push(s); }
   for (const [ci, list] of byC) {
     const c = A.cands[ci];
     list.sort((a, b) => a.s0 - b.s0);
     const at = u => { const i = Math.min(c.D.length - 2, Math.max(0, Math.floor(u))), t = u - i, a = c.D[i], b = c.D[i + 1]; return nrm([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]); };
+    const K = ctx ? kOf(ci) : null;
+    const kAt = u => { const i = Math.min(c.D.length - 2, Math.max(0, Math.floor(u))), t = u - i, a = K[i], b = K[i + 1]; return Number.isFinite(a) && Number.isFinite(b) ? a + t * (b - a) : t < 0.5 ? a : b; };
     let cur = null, last = -1;
-    const flush = () => { if (cur && cur.length >= 6) lines.push({ name: cur.name, kind: c.kind, src: c.src, pts: Float32Array.from(cur) }); cur = null; };
+    const flush = () => { if (cur && cur.length >= 6) lines.push({ name: cur.name, kind: c.kind, src: c.src, pts: Float32Array.from(cur), ...(K ? { ks: Float32Array.from(cur.ks) } : {}) }); cur = null; };
     for (const sg of list) {
       if (!cur || Math.abs(sg.s0 - last) > 1e-9) {
         flush();
         cur = [];
         cur.name = c.src === 'slice' ? `端面|${+(A.slices[c.si].z * R2D).toFixed(3)}|${c.fam}` : c.src === 'arc' ? `圆弧|${(A.circles[c.ci0].d * R2D).toFixed(2)}|${A.arcs[c.ai].src}` : 'ζ边界';
-        cur.push(...at(sg.s0));
+        cur.push(...at(sg.s0)); cur.ks = K ? [kAt(sg.s0)] : null;
       }
-      for (let i = Math.floor(sg.s0) + 1; i < sg.s1; i++) cur.push(...c.D[i]);
-      cur.push(...at(sg.s1));
+      for (let i = Math.floor(sg.s0) + 1; i < sg.s1; i++) { cur.push(...c.D[i]); if (K) cur.ks.push(K[i]); }
+      cur.push(...at(sg.s1)); if (K) cur.ks.push(kAt(sg.s1));
       last = sg.s1;
     }
     flush();

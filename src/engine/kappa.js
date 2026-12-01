@@ -51,21 +51,33 @@ export function kappaStencil(H0, Hp, Hm, d) {
 /** 二自由度: 边界 / 焦散线 F = 0 上一点的 κ (取不到返回 null) */
 export function kappaOnLine(fm, P, om, fx, u, v, c = newC3(P)) {
   const smooth = fm.kind === 3, F = (a, b) => famValue(fm, P, om, fx, a, b);
-  const e = 1e-6;
-  const gu = (F(u + e, v) - F(u - e, v)) / (2 * e), gv = (F(u, v + e) - F(u, v - e)) / (2 * e), g2 = gu * gu + gv * gv;
+  const grad = (a, b) => { const e = 1e-6; return [(F(a + e, b) - F(a - e, b)) / (2 * e), (F(a, b + e) - F(a, b - e)) / (2 * e)]; };
+  // 先把这一点精确投回 F = 0: 连线上的点只二分了 20 次, 离线 ~1e-8, 对 0.01° 宽的模板做二阶差分会放大成零点几的 κ 误差
+  let [gu, gv] = grad(u, v);
+  for (let it = 0; it < 10; it++) {
+    const f = F(u, v), g2 = gu * gu + gv * gv;
+    if (!Number.isFinite(f) || !(g2 > 0)) return null;
+    if (Math.abs(f) < 1e-16 * Math.sqrt(g2)) break;
+    u -= f * gu / g2; v -= f * gv / g2;
+    if (it === 1) [gu, gv] = grad(u, v);
+  }
+  [gu, gv] = grad(u, v);
+  const g2 = gu * gu + gv * gv;
   if (!(g2 > 0) || !Number.isFinite(g2)) return null;
   const gn = Math.sqrt(g2), tu = -gv / gn, tv = gu / gn, nu = gu / gn, nv = gv / gn;
+  if (!(Math.abs(F(u, v)) < 1e-12 * gn)) return null;
   const H0 = skyAt(P, om, fx, u, v, c, smooth);
-  // 沿切向走 d, 再沿 (u, v) 处的法向解 F = 0 (割线法): 切向坐标正好是 ±d
+  // 沿切向走 d, 再沿 (u, v) 处的法向解 F = 0 (牛顿起步 + 割线法, 解到 |F|/|∇F| < 1e-14): 切向坐标正好是 ±d, 模板等距
   const onLine = d => {
-    let a = 0, fa = F(u + d * tu, v + d * tv), b = 1e-3 * Math.max(Math.abs(d), 1e-9), fb = F(u + d * tu + b * nu, v + d * tv + b * nv);
-    for (let it = 0; it < 12; it++) {
-      if (!Number.isFinite(fa) || !Number.isFinite(fb) || fb === fa) break;
-      const x = b - fb * (b - a) / (fb - fa);
-      a = b; fa = fb; b = x; fb = F(u + d * tu + b * nu, v + d * tv + b * nv);
-      if (Math.abs(fb) < 1e-15) break;
+    const x = u + d * tu, y = v + d * tv, G = l => F(x + l * nu, y + l * nv);
+    let a = 0, fa = G(0);
+    if (!Number.isFinite(fa)) return null;
+    let b = -fa / gn, fb = G(b);
+    for (let it = 0; it < 25 && Number.isFinite(fb) && Math.abs(fb) > 1e-16 * gn && fb !== fa; it++) {
+      const z = b - fb * (b - a) / (fb - fa);
+      a = b; fa = fb; b = z; fb = G(b);
     }
-    return Number.isFinite(fb) && Math.abs(fb) < 1e-9 ? skyAt(P, om, fx, u + d * tu + b * nu, v + d * tv + b * nv, c, smooth) : null;
+    return Number.isFinite(fb) && Math.abs(fb) < 1e-13 * gn ? skyAt(P, om, fx, x + b * nu, y + b * nv, c, smooth) : null;
   };
   // 模板宽度: 天上挪约 0.01°
   const p1 = onLine(1e-5);

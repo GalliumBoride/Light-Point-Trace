@@ -345,7 +345,7 @@ export class Renderer {
           const col = multi ? this.pcol(k) : this.pal(fi);
           const a = s.pts, n = a.length / 3, flat = new Float32Array(n * 4);
           for (let i = 0; i < n; i++) { flat[4 * i] = a[3 * i]; flat[4 * i + 1] = a[3 * i + 1]; flat[4 * i + 2] = a[3 * i + 2]; flat[4 * i + 3] = 1; }
-          this.drawLineSet([flat], col, true);
+          if (V.kappa && s.ks) this.drawLineSetK([flat], [s.ks]); else this.drawLineSet([flat], col, true);   // 三自由度外轮廓也可按 κg 上色
         });
       }
     });
@@ -477,13 +477,14 @@ export class Renderer {
    */
   drawLineSetK(lines, ksList) {
     const V = this.V, p = this.proj, ctx = this.ctx, NB = 24;
-    const bins = Array.from({ length: NB }, () => new Path2D()), gray = new Path2D(), zeros = [];
+    const bins = Array.from({ length: NB }, () => new Path2D()), gray = new Path2D(), zeros = [], TAU = 0.02;
     for (let mirror = 0; mirror < (V.sym ? 2 : 1); mirror++) {
       const ySign = mirror === 0 ? 1 : -1;
       lines.forEach((flat, li) => {
         const ks = ksList[li]; if (!ks) return;
         const n = flat.length / 4;
         let hasPrev = false, prevOk = false, px = 0, py = 0, pX = 0, pY = 0, pZ = 0;
+        let sgn = 0, zp = null;                       // 拐点滞回: 上一个确定的符号 (|κ| > τ), 其后最近一次过零的位置
         for (let i = 0; i < n; i++) {
           const X = flat[4 * i], Y = ySign * flat[4 * i + 1], Z = flat[4 * i + 2];
           const ok = p.project(X, Y, Z), sx = p.x, sy = p.y, valid = flat[4 * i + 3] > 0.5;
@@ -492,9 +493,14 @@ export class Renderer {
             if (Number.isFinite(a) && Number.isFinite(b)) {
               const k = Math.max(0, Math.min(NB - 1, Math.floor(((a + b) / 2 + 3) / 6 * NB)));
               bins[k].moveTo(px, py); bins[k].lineTo(sx, sy);
-              if (a * b < 0) { const f = Math.abs(a) / (Math.abs(a) + Math.abs(b)); zeros.push([px + f * (sx - px), py + f * (sy - py)]); }
-            } else { gray.moveTo(px, py); gray.lineTo(sx, sy); }
-          }
+              if (a * b < 0) { const f = Math.abs(a) / (Math.abs(a) + Math.abs(b)); zp = [px + f * (sx - px), py + f * (sy - py)]; }
+              if (Math.abs(b) > TAU) {
+                const s = Math.sign(b);
+                if (sgn && s !== sgn && zp && !zeros.some(q => Math.hypot(q[0] - zp[0], q[1] - zp[1]) < 4)) zeros.push(zp);
+                sgn = s; zp = null;
+              }
+            } else { gray.moveTo(px, py); gray.lineTo(sx, sy); sgn = 0; zp = null; }
+          } else { sgn = 0; zp = null; }
           hasPrev = ok; px = sx; py = sy; prevOk = valid; pX = X; pY = Y; pZ = Z;
         }
       });

@@ -185,7 +185,9 @@ function runDof3(m, P, F) {
   const t = performance.now();
   const A = analyzeDof3(P, F, { slices, skipCaustic: slices.some(s => s.pr && s.pr.collapsed) });
   S3 = { P, F, A, cfg: m.cfg };
-  post({ type: 'dof3', job, idx, d3: packDof3(A), ms: performance.now() - t });
+  let d3;
+  try { d3 = packDof3(A, { P, F }); } catch (e) { d3 = packDof3(A); }   // 外轮廓 + 逐点凹凸度 κg
+  post({ type: 'dof3', job, idx, d3, ms: performance.now() - t });
 }
 
 function runCompute(m) {

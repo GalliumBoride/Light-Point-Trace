@@ -418,7 +418,7 @@ pool.onMessage = m => {
     }
     case 'dof3':                                   // 三自由度: 外轮廓 + 末端点
       pr.d3 = m.d3; pr.eps = m.d3.eps; pr.d3Ms = m.ms;
-      pr.sky = m.d3.lines.map(l => ({ name: l.name, pts: l.pts }));
+      pr.sky = m.d3.lines.map(l => ({ name: l.name, pts: l.pts, ks: l.ks || null }));
       break;
     case 'done':
       pr.doneParts.add(m.part);
@@ -871,7 +871,7 @@ function renderKappa() {
   const card = $('kappaCard'), box = $('kappaBody');
   box.textContent = '';
   const T = R, P = T && T.params;
-  if (!T || P.dof3) { card.hidden = true; return; }
+  if (!T) { card.hidden = true; return; }
   const th = theme(), multi = T.paths.length > 1, rows = [];
   T.paths.forEach((pr, k) => {
     if (pr.ori && pr.lines && pr.kapLines)
@@ -881,6 +881,19 @@ function renderKappa() {
         const st = kappaStats(fl.sky, ks, 4);
         if (st) rows.push({ name: (multi ? pr.name + ' · ' : '') + famInfo(fm, pr.faces, P.partial).title, col: multi ? th.pathcol[k % 6] : th.palette[fi % th.palette.length], st, oneD: false });
       });
+    if (P.dof3 && pr.sky) {                        // 三自由度: 外轮廓按曲线归并 (同一端面同一族 / 同一半径的圆弧算一条)
+      const groups = new Map();
+      pr.sky.forEach((s, fi) => {
+        if (!s.ks) return;
+        let g = groups.get(s.name);
+        if (!g) groups.set(s.name, g = { fi, pts: [], ks: [] });
+        g.pts.push(s.pts); g.ks.push(s.ks);
+      });
+      for (const [name, g] of groups) {
+        const st = kappaStats(g.pts, g.ks, 3);
+        if (st) rows.push({ name: (multi ? pr.name + ' · ' : '') + skyName(name, pr.faces, P.partial), col: multi ? th.pathcol[k % 6] : th.palette[skyColorIndex(pr, name, g.fi) % th.palette.length], st, oneD: false });
+      }
+    }
     if (pr.arcs1 && pr.kapArcs) {
       const st = kappaStats(pr.arcs1, pr.kapArcs, 3);
       if (st) rows.push({ name: (multi ? pr.name + ' · ' : '') + tr('kap.arc'), col: multi ? th.pathcol[k % 6] : th.palette[0], st, oneD: true });
